@@ -222,7 +222,7 @@ const checkIfGoogleSERPpageBlocked = async (page: Page) => {
         const bodyText = await page.evaluate(() => document.body?.textContent || "").catch(() => "");
         const delay = new Delay();
         logger.warn("Google /sorry block page detected.");
-        await delay.wait(5);
+        await delay.wait(1);
         throw new Error(`Blocked by Google /sorry page. Content: ${bodyText.slice(0, 500)}`);
     }
 
@@ -232,7 +232,7 @@ const checkIfGoogleSERPpageBlocked = async (page: Page) => {
         const logger = GAB_Logger.getInstance()
         const delay = new Delay();
         logger.warn("Google unusual traffic / captcha page detected.");
-        await delay.wait(5);
+        await delay.wait(1);
         throw new Error(`Blocked by Google unusual traffic page. Content: ${(modernBlockText || "").slice(0, 500)}`);
     }
 
@@ -242,7 +242,7 @@ const checkIfGoogleSERPpageBlocked = async (page: Page) => {
         logger.warn("Google SERP page blocked without error code!");
         const blockedMessage = await page.$eval('#infoDiv0', (el) => el.textContent);
         const delay = new Delay();
-        await delay.wait(5);
+        await delay.wait(1);
         throw new Error(`Blocked without error code. Blocked content: ${blockedMessage}`);
     }
 
@@ -253,7 +253,7 @@ const checkIfGoogleSERPpageBlocked = async (page: Page) => {
         const blockedMessage = await evaluateWrapper(page, `() => document.body.textContent`, '');
         //const blockedMessage = await page.evaluate(() => document.body.textContent);
         const delay = new Delay();
-        await delay.wait(5);
+        await delay.wait(1);
         throw new Error(`Blocked with error code. Blocked content: ${blockedMessage}`);
     }
 

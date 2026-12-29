@@ -185,7 +185,7 @@ export class BotWorkFlow {
         await humanType(this.page, KEYWORD);
         await sleep(250 + Math.random() * 600);
         await this.page.keyboard.press('Enter');
-        await this.delay.wait(3 + Math.random() * 4);
+        await this.delay.wait(1.5 + Math.random() * 2);
         this.logger.info("Waiting For Search Results Body Element.");
         try {
             await this.page.waitForSelector("body", { timeout: 60 * 1000 });

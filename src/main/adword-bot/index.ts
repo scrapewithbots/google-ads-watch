@@ -7,7 +7,7 @@ import * as fse from 'fs-extra';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 
-import { randomNum, centerAndBorder, waitAndThrowErrorIfTimedOut, evaluateWrapper } from './util';
+import { randomNum, centerAndBorder, waitAndThrowErrorIfTimedOut, evaluateWrapper, sleep } from './util';
 
 import { handleRecaptcha, handleModal, handleConsentForm, handleConvertToEnglish, handleHMAProcedure, checkIfGoogleSERPpageBlocked, handleLocationModal } from './botSpecificFunctions';
 import { initiateConfigurations } from './Settings';
@@ -194,7 +194,7 @@ export class GoogleAdwordBot {
     const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
     let activeProxy: IProxy | null = null;
     let blockRetries = 0;
-    const MAX_BLOCK_RETRIES = 3;
+    const MAX_BLOCK_RETRIES = 12;
     let i = 1;
 
     while (i <= noOfRound) {
@@ -392,15 +392,15 @@ export class GoogleAdwordBot {
 
         this.logger.warn("Checking Captchas and Modals.");
         await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(500 + Math.random() * 900);
         await handleModal(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 700);
         await handleConsentForm(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 700);
         await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 700);
         await handleLocationModal(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
 
         try {
           await bot.searchGoogle(KEYWORD);
@@ -662,7 +662,7 @@ export class GoogleAdwordBot {
 
       this.logger.info("Cleaning directory...")
       const delay = new Delay();
-      await delay.wait(3);
+      await delay.wait(1);
 
       await fse.emptyDir(this.PROFILE_DIR_PATH);
       this.logger.info("Profile directory cleaned.")
