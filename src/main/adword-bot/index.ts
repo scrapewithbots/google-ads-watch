@@ -435,17 +435,17 @@ export class GoogleAdwordBot {
 
         this.logger.warn("Checking Captchas and Modals Again.");
         // await handleRecaptcha(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
         await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
         await handleModal(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
         await handleConsentForm(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
         await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
         await handleLocationModal(page);
-        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await sleep(400 + Math.random() * 800);
 
         try {
           this.logger.info("Checking If Google SERP Page Blocked...");

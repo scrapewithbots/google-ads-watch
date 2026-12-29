@@ -392,9 +392,27 @@ const humanType = async (page: Page, text: string) => {
 const humanScroll = async (page: Page, amount: number, maxStep = 320) => {
     let remaining = amount;
     const direction = amount >= 0 ? 1 : -1;
+    let wheelSupported = true;
     while (Math.abs(remaining) > 1) {
         const step = Math.min(Math.abs(remaining), 120 + Math.floor(Math.random() * (maxStep - 120)));
-        await page.mouse.wheel({ deltaY: direction * step });
+        if (wheelSupported) {
+            try {
+                const result = await Promise.race([
+                    page.mouse.wheel({ deltaY: direction * step }).then(() => 'ok').catch(() => 'err'),
+                    sleep(2500).then(() => 'timeout'),
+                ]);
+                if (result !== 'ok') wheelSupported = false;
+            } catch {
+                wheelSupported = false;
+            }
+        }
+        if (!wheelSupported) {
+            try {
+                await page.evaluate((dy: number) => window.scrollBy(0, dy), direction * step);
+            } catch {
+                break;
+            }
+        }
         remaining -= direction * step;
         await sleep(180 + Math.random() * 380);
         if (Math.random() < 0.18) await sleep(300 + Math.random() * 800);

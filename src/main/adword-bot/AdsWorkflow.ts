@@ -85,29 +85,41 @@ export default class AdsWorkFlow {
             this.gabLog.info(`Ad Text: ${adLinkHref}`);
             // this.gabLog.info(`Ad Link: ${await adLinkHandle.evaluate((e: any) => e.href)}`);
             this.gabLog.info("Ad Clicked. Waiting For Navigation To Load.")
-            await Promise.all([page.waitForNavigation({ waitUntil: "load", timeout: 180 * 1000 }), humanClick(page, adLinkHandle)]);
+            await humanClick(page, adLinkHandle);
         }
 
-        let adPage: Page;
         const browser = page.browser();
-        const pages = await browser.pages()
-
-        if (pages.length > 1) {
-            this.gabLog.info("New Tab Detected");
-            adPage = pages[1];
-        } else {
-            this.gabLog.info("Navigation Detected")
-            adPage = page;
+        const serpUrl = page.url();
+        let adPage: Page | undefined;
+        const waitStart = Date.now();
+        while (Date.now() - waitStart < 30000) {
+            const pages = await browser.pages();
+            if (pages.length > 1) {
+                adPage = pages[1];
+                break;
+            }
+            const currentUrl = page.url();
+            if (currentUrl !== serpUrl && !currentUrl.includes("google.com/search")) {
+                adPage = page;
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 400));
         }
+        if (!adPage) {
+            const pages = await browser.pages();
+            adPage = pages.length > 1 ? pages[1] : page;
+        }
+        const isNewTab = adPage !== page;
+        this.gabLog.info(isNewTab ? "New Tab Detected" : "Navigation Detected");
 
         this.gabLog.info(`Waiting For Body Element.`)
-        await adPage.waitForSelector("body", { timeout: 180 * 1000 });
-        await this.delay.wait(5);
+        await adPage.waitForSelector("body", { timeout: 60000 });
+        await this.delay.wait(3);
 
         const isNetError = await this.checkIfPageIsNotSiteReachedError(adPage);
         if (isNetError.netError) {
             this.gabLog.warn("Network Error Detected");
-            await this.delay.wait(5);
+            await this.delay.wait(2);
             throw new Error(`After click page is "Site can't be reached". Details: ${isNetError.message}`);
         } else {
             this.gabLog.info("Page is not a net error page.");
@@ -121,15 +133,15 @@ export default class AdsWorkFlow {
         this.gabLog.info("Scrolling Done.")
         await this.delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
 
-        if (pages.length > 1) {
+        if (isNewTab) {
             this.gabLog.info("Closing Tab");
             await adPage.close();
         } else {
             if (!adPage.url().includes("google.com/search")) {
                 this.gabLog.info("Going Back.")
-                await adPage.goBack({ timeout: 180 * 1000 });
+                await adPage.goBack({ timeout: 30000 }).catch(() => { /* ignore */ });
                 // await createWaitingPopup(adPage);
-                await this.delay.wait(3);
+                await this.delay.wait(1);
             } else {
                 this.gabLog.info("Not Going Back.")
                 throw new Error("Failed For Some Reason");
