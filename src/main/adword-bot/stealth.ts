@@ -1,5 +1,65 @@
 import { Page } from 'puppeteer';
+import * as http from 'http';
 import { IProxy, IBotSettings } from './types';
+
+export interface IProxyGeo {
+    status?: string;
+    query?: string;
+    country?: string;
+    countryCode?: string;
+    timezone?: string;
+    city?: string;
+    isp?: string;
+}
+
+const proxyHttpGet = (proxy: IProxy, url: string, timeoutMs = 8000): Promise<string> => {
+    return new Promise((resolve, reject) => {
+        const target = new URL(url);
+        const headers: Record<string, string> = {
+            Host: target.host,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+            Accept: 'application/json',
+        };
+        if (proxy.username) {
+            headers['Proxy-Authorization'] = 'Basic ' + Buffer.from(`${proxy.username}:${proxy.password || ''}`).toString('base64');
+        }
+        const req = http.request({
+            host: proxy.host,
+            port: proxy.port,
+            method: 'GET',
+            path: url,
+            headers,
+            timeout: timeoutMs,
+        }, (res) => {
+            let data = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => { data += chunk; });
+            res.on('end', () => resolve(data));
+        });
+        req.on('timeout', () => req.destroy(new Error('proxy geo lookup timeout')));
+        req.on('error', reject);
+        req.end();
+    });
+};
+
+export const lookupProxyGeo = async (proxy: IProxy | undefined): Promise<IProxyGeo | null> => {
+    if (!proxy) return null;
+    try {
+        const text = await proxyHttpGet(proxy, 'http://ip-api.com/json/?fields=status,query,country,countryCode,timezone,city,isp');
+        const json = JSON.parse(text);
+        if (json && json.status === 'success') return json as IProxyGeo;
+    } catch (error) {
+        console.error('Proxy geo lookup failed:', error);
+    }
+    return null;
+};
+
+export const buildSessionProxy = (proxy: IProxy, sessionId: string): IProxy => {
+    const username = proxy.username || '';
+    if (!username || !/dataimpulse/i.test(proxy.host) || !username.includes('__')) return proxy;
+    const cleaned = username.replace(/;sessid\.[^;]*/i, '');
+    return { ...proxy, username: `${cleaned};sessid.${sessionId}` };
+};
 
 export interface IPersona {
     userAgent: string;
@@ -130,7 +190,7 @@ const normalizeUA = (ua: string, browserMajor: string): string => {
     return out;
 };
 
-export const resolveGeo = (proxy: IProxy | undefined, botSettings: IBotSettings): IGeoInfo => {
+export const resolveGeo = (proxy: IProxy | undefined, botSettings: IBotSettings, proxyGeo?: IProxyGeo | null): IGeoInfo => {
     if (process.env.GAB_TIMEZONE || process.env.GAB_LOCALE) {
         const locale = process.env.GAB_LOCALE || 'en-US';
         return {
@@ -143,6 +203,13 @@ export const resolveGeo = (proxy: IProxy | undefined, botSettings: IBotSettings)
     if (anySettings?.timezone) {
         const locale = anySettings.locale || 'en-US';
         return { timezone: anySettings.timezone, locale, languages: [locale, locale.split('-')[0]] };
+    }
+    if (proxyGeo?.timezone) {
+        const cc = (proxyGeo.countryCode || '').toLowerCase();
+        const mapped = COUNTRY_GEO[cc];
+        const locale = mapped?.locale || 'en-US';
+        const languages = mapped?.languages || [locale, locale.split('-')[0]];
+        return { timezone: proxyGeo.timezone, locale, languages };
     }
     const username = proxy?.username || '';
     const match = username.match(/__cr\.([a-zA-Z]{2})/) || username.match(/(?:^|[;\-_])cr[._-]?([a-zA-Z]{2})/) || username.match(/country[-_]?([a-zA-Z]{2})/i);
@@ -158,6 +225,7 @@ export const pickPersona = (opts: {
     screenResolutions: string[];
     isMobile: boolean;
     proxy?: IProxy;
+    proxyGeo?: IProxyGeo | null;
     botSettings: IBotSettings;
     browserVersion: string;
 }): IPersona => {
@@ -183,7 +251,7 @@ export const pickPersona = (opts: {
     const resolution = pick(scopedResolutions);
 
     const details = osDetails(os);
-    const geo = resolveGeo(opts.proxy, opts.botSettings);
+    const geo = resolveGeo(opts.proxy, opts.botSettings, opts.proxyGeo);
     const gpu = pick(GPU_POOL);
     const screenWidth = resolution.width;
     const screenHeight = resolution.height;

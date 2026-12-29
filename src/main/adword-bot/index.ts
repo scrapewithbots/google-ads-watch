@@ -15,7 +15,7 @@ import { initiateConfigurations } from './Settings';
 import AdsWorkFlow from './AdsWorkflow';
 import { BotWorkFlow } from './BotWorkFlow';
 import { IProxy, IConfig } from './types';
-import { pickPersona, resolveGeo } from './stealth';
+import { buildSessionProxy, lookupProxyGeo, pickPersona, resolveGeo } from './stealth';
 import { GAB_Logger } from '../logger/logs';
 import { Delay } from './delay';
 import { GAB_Communicator } from '../communicator/communicator';
@@ -191,9 +191,13 @@ export class GoogleAdwordBot {
     this.logger.info(`Google URL: ${GOOGLE_URL}`);
     const persistentProfile = (BOT_SETTINGS as any).persistentProfile !== false;
     if (!persistentProfile) await this.cleanDirectory();
+    const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
+    let activeProxy: IProxy | null = null;
+    let blockRetries = 0;
+    const MAX_BLOCK_RETRIES = 3;
+    let i = 1;
 
-
-    for (let i = 1; i <= noOfRound; i++) {
+    while (i <= noOfRound) {
 
       try {
 
@@ -223,7 +227,11 @@ export class GoogleAdwordBot {
           payload: { statType: "TOTAL_ROUNDS", statValue: noOfRound }
         });
 
-        const PROXY = PROXIES[randomNum(0, PROXIES.length - 1)];
+        if (!activeProxy) {
+          const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
+          activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}s${Math.floor(Math.random() * 100000)}`);
+        }
+        const PROXY = activeProxy;
         if (proxyMode === "Proxy") {
           currentRoundStats.proxy = `${PROXY.type}://${PROXY.host}:${PROXY.port}`;
           this.logger.warn("Using proxy mode.")
@@ -241,7 +249,11 @@ export class GoogleAdwordBot {
         }
 
         if (!persistentProfile) await this.cleanDirectory();
-        const geo = resolveGeo(PROXY, BOT_SETTINGS);
+        const proxyGeo = proxyMode === "Proxy" ? await lookupProxyGeo(PROXY) : null;
+        if (proxyGeo) {
+          this.logger.info(`Proxy exit: ${proxyGeo.query} (${proxyGeo.countryCode || proxyGeo.country || "?"}) tz=${proxyGeo.timezone || "?"} isp=${proxyGeo.isp || "?"}`);
+        }
+        const geo = resolveGeo(PROXY, BOT_SETTINGS, proxyGeo);
         b.browser = await this.createBrowser(proxyMode, PROXY, geo.locale);
 
         this.logger.info("Created Browser...");
@@ -325,6 +337,7 @@ export class GoogleAdwordBot {
             screenResolutions: SCREEN_RESOLUTIONS,
             isMobile: IS_MOBILE,
             proxy: PROXY,
+            proxyGeo,
             botSettings: BOT_SETTINGS,
             browserVersion,
           });
@@ -395,6 +408,16 @@ export class GoogleAdwordBot {
           log.error(error);
           const err = error as Error;
           throw new Error(`Failed to search on Google: \nReason: ${err.message}`);
+        }
+
+        try {
+          this.logger.info("Checking If Google SERP Page Blocked (fast check)...");
+          await checkIfGoogleSERPpageBlocked(page);
+          this.logger.info("Google SERP page is not blocked (fast check).");
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Google SERP page blocked: \nReason: ${err.message}`);
         }
 
         this.logger.warn("Checking Captchas and Modals Again.");
@@ -569,9 +592,21 @@ export class GoogleAdwordBot {
         b.browser = null;
 
       } catch (error) {
+        const err = error as Error;
+        const errMsg = err.message || "";
+        const isRetryable = /blocked by google|unusual traffic|\/sorry|not a robot|timeout|waiting failed|failed to search on google|failed to navigate to google|err_|net::/i.test(errMsg);
+        if (isRetryable && proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && this.isStopped === false) {
+          blockRetries++;
+          this.logger.warn(`Google blocked exit IP. Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
+          try { await b.browser?.close(); } catch { /* ignore */ }
+          b.browser = null;
+          await this.cleanDirectory();
+          const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
+          activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}retry${blockRetries}${Math.floor(Math.random() * 100000)}`);
+          continue;
+        }
         if (this.isStopped === false) {
           log.error(error);
-          const err = error as Error;
           this.logger.error(`Error in round ${i}: \nReason: ${err.message}`);
           try {
             const clickStat = await ClickStats.create({
@@ -607,11 +642,15 @@ export class GoogleAdwordBot {
         }
       }
 
-      if (!persistentProfile) await this.cleanDirectory();
+      if (!persistentProfile) {
+        await this.cleanDirectory();
+        activeProxy = null;
+      }
       await this.updateDiskSpace();
+      blockRetries = 0;
+      i++;
 
-
-    } //END ROUND FOR LOOP
+    } //END ROUND LOOP
 
     this.logger.info("All Rounds Completed.");
     //DEBUG
