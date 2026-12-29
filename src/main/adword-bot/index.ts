@@ -505,7 +505,14 @@ export class GoogleAdwordBot {
           this.logger.success(`%cTarget ADs Detected: %c${foundAds.length}`);
           this.logger.failed(`%cNon Target ADs Detected: %c${notFoundAds.length}`);
 
-          for (const { website, index } of foundAds) {
+          const maxClicksRaw = Number((BOT_SETTINGS as any).maxClicksPerRound);
+          const maxClicksPerRound = Number.isFinite(maxClicksRaw) && maxClicksRaw > 0 ? maxClicksRaw : foundAds.length;
+          const adsToClick = foundAds.slice(0, maxClicksPerRound);
+          if (foundAds.length > adsToClick.length) {
+            this.logger.warn(`Limiting clicks this round to ${adsToClick.length} of ${foundAds.length} found ads (maxClicksPerRound).`);
+          }
+
+          for (const { website, index } of adsToClick) {
 
             currentRoundStats.date = new Date();
 
