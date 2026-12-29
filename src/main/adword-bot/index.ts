@@ -651,6 +651,7 @@ export class GoogleAdwordBot {
           await this.cleanDirectory();
           const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
           activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}retry${blockRetries}${Math.floor(Math.random() * 100000)}`);
+          await sleep(errMsg.toLowerCase().includes('country mismatch') ? 2500 + blockRetries * 400 : 800 + blockRetries * 250);
           continue;
         }
         if (this.isStopped === false) {
