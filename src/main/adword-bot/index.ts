@@ -1,0 +1,655 @@
+import { Browser, Page } from 'puppeteer';
+import puppeteer from 'puppeteer-extra';
+import RecaptchaPlugin from 'puppeteer-extra-plugin-recaptcha';
+import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+import log from 'electron-log';
+import * as fse from 'fs-extra';
+import { v4 as uuidv4 } from 'uuid';
+import * as path from 'path';
+
+import { randomNum, centerAndBorder, waitAndThrowErrorIfTimedOut, evaluateWrapper } from './util';
+
+import { handleRecaptcha, handleModal, handleConsentForm, handleConvertToEnglish, handleHMAProcedure, checkIfGoogleSERPpageBlocked, handleLocationModal } from './botSpecificFunctions';
+import { initiateConfigurations } from './Settings';
+
+import AdsWorkFlow from './AdsWorkflow';
+import { BotWorkFlow } from './BotWorkFlow';
+import { IProxy, IConfig } from './types';
+import { pickPersona, resolveGeo } from './stealth';
+import { GAB_Logger } from '../logger/logs';
+import { Delay } from './delay';
+import { GAB_Communicator } from '../communicator/communicator';
+import ClickStats from '../database/models/clickstats.model';
+import { app } from 'electron';
+import { getDiskSpace } from '../helpers/helpers';
+
+const enablePlugins = async (_2CAPTCHA_API_KEY: string) => {
+  puppeteer.use(
+    RecaptchaPlugin({
+      provider: {
+        id: '2captcha',
+        token: _2CAPTCHA_API_KEY
+      },
+      visualFeedback: false
+    })
+  )
+}
+
+puppeteer.use(StealthPlugin());
+
+export class GoogleAdwordBot {
+
+  private logger: GAB_Logger = GAB_Logger.getInstance();
+  private comm: GAB_Communicator = GAB_Communicator.getInstance();
+  public isStopped: boolean = false;
+  private readonly PROFILE_DIR_PATH = app.getPath("appData") + "/" + app.getName() + "/profiles";
+
+  private createBrowser = async (PROXY_MODE: "HMA" | "Proxy" | "None", PROXY: IProxy, locale = "en-US"): Promise<Browser> => {
+
+    let browser = {} as Browser;
+    //this.logger.info("Proxy Mode: " + PROXY_MODE);
+
+    const args: string[] = [
+      "--window-position=100,60",
+      "--window-size=1280,800",
+      '--disable-blink-features=AutomationControlled',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--disable-quic',
+      `--lang=${locale}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+    ]
+
+    if (PROXY_MODE === "Proxy") {
+      const proxyString = `${PROXY.type}://${PROXY.host}:${PROXY.port}`;
+      this.comm.sendToBotMainWindow({
+        type: "STATISTICS",
+        payload: { statType: "PROXY", statValue: proxyString }
+      });
+      args.push(`--proxy-server=${proxyString}`);
+      this.logger.info(`Using proxy: ${proxyString}`);
+    }
+
+    await this.updateDiskSpace();
+
+    try {
+      this.logger.info("Creating Browser...");
+      //this.logger.info("Original Chrome Path: ", puppeteer.executablePath());
+
+      //const chromePath = app.isPackaged ? app.getPath("appData") + "/" + app.getName() + "/chrome-win64/chrome.exe" : undefined;
+      let chromePath = app.getPath("exe")
+        .replace("google-adword-bot.exe", "")
+        + "resources/app.asar.unpacked/resources/chrome-win64/chrome.exe";
+
+      if (!app.isPackaged) {
+        chromePath = path.join(__dirname, '../../', 'resources', 'chrome-win64', 'chrome.exe');
+        this.logger.info("Chrome Path for development: ", chromePath);
+      }
+
+      browser = await puppeteer.launch({
+        headless: false,
+        defaultViewport: null,
+        userDataDir: this.PROFILE_DIR_PATH,
+        browser: 'chrome',
+        executablePath: chromePath,
+        ignoreDefaultArgs: ['--enable-automation'],
+        // executablePath: app.isPackaged ? puppeteer.executablePath().replace('app.asar', 'app.asar.unpacked') : undefined,
+        //executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        args,
+      });
+      return browser;
+    }
+    catch (err) {
+      log.error(err);
+      const error = err as Error;
+      throw new Error(`Browser Creation Failed! \nReason: ${error.message}`);
+    }
+
+  }
+
+  getConfigs = async (): Promise<IConfig> => {
+    try {
+
+      this.logger.info("Getting Configs...");
+      const config = await initiateConfigurations();
+      this.logger.info("Configs Retrieved.");
+
+      this.logger.info("Enabling plugins...");
+      const providedKey = (config._2CAPTCHA_API_KEY || "").trim();
+      if (config.BOT_SETTINGS._2captchaBuiltIn) {
+        const builtInKey = (process.env.GAB_2CAPTCHA_KEY || (config.BOT_SETTINGS as any).builtin2captchaKey || providedKey || "").trim();
+        if (builtInKey) {
+          this.logger.info("Using Built-in recaptcha solver.");
+          await enablePlugins(builtInKey);
+        } else {
+          this.logger.warn("Built-in recaptcha solver enabled but no key provided. Captcha plugin disabled.");
+        }
+      } else if (providedKey) {
+        this.logger.info("Using user provided 2captcha.com recaptcha solver.");
+        await enablePlugins(providedKey);
+      } else {
+        this.logger.warn("No 2captcha key provided. Captcha plugin disabled.");
+      }
+      this.logger.info("Plugins Enabled.");
+
+      return config;
+    }
+    catch (err) {
+      log.error(err);
+      const error = err as Error;
+      throw new Error(`Getting Configurations Failed! \nReason: ${error.message}`);
+    }
+  }
+
+  runBot = async (
+    { config }: { config: IConfig }, b: { browser: Browser | null }
+  ) => {
+
+    const {
+      KEYWORDS,
+      MOBILE_UAs,
+      DESKTOP_UAs,
+      SCREEN_RESOLUTIONS,
+      GOOGLE_URL,
+      PROXIES,
+      IS_INCOGNITO_MODE,
+      IS_CONVERT_TO_ENGLISH,
+      IS_MOBILE,
+      IS_IMAGES_DISABLED,
+      BOT_SETTINGS
+    } = config;
+
+    const { minSeconds: MIN_DELAY, maxSeconds: MAX_DELAY,
+      shoppingAds: IS_PRODUCT_ADS, keywordSequence,
+      noOfRound, proxyMode, browserInfoScreenEnabled, serpScrollingEnabled,
+      targetAllWebsites
+      // browserBotDetectionPages, browserBotDetectionEnabled 
+    } = BOT_SETTINGS;
+
+    this.logger.table({ config })
+    const campaignId = uuidv4();
+
+    this.comm.sendToBothWindows({
+      type: "STATISTICS",
+      payload: { statType: "CAMPAIGN_ID", statValue: campaignId }
+    });
+
+    let KEYWORD = "";
+    const delay = new Delay()
+
+    this.logger.success(`%cTotal No of Rounds: %c${noOfRound}`);
+    this.logger.success(`%cTotal No of Keywords: %c${KEYWORDS.length}`);
+    this.logger.success(`%cKeyword Sequence: %c${keywordSequence}`);
+    this.logger.success(`%cShopping Ads: %c${IS_PRODUCT_ADS}`);
+    this.logger.success(`%cMin Delay: %c${MIN_DELAY}`);
+    this.logger.success(`%cMax Delay: %c${MAX_DELAY}`);
+    this.logger.success(`%cIs Incognito Mode: %c${IS_INCOGNITO_MODE}`);
+    this.logger.success(`%cIs Convert To English: %c${IS_CONVERT_TO_ENGLISH}`);
+    this.logger.success(`%cIs Images Disabled: %c${IS_IMAGES_DISABLED}`);
+    this.logger.success(`%cIs Mobile: %c${IS_MOBILE}`);
+    this.logger.info(`Google URL: ${GOOGLE_URL}`);
+    const persistentProfile = (BOT_SETTINGS as any).persistentProfile !== false;
+    if (!persistentProfile) await this.cleanDirectory();
+
+
+    for (let i = 1; i <= noOfRound; i++) {
+
+      try {
+
+        if (this.isStopped === true) break;
+
+        const currentRoundStats = {
+          campaignId,
+          roundNo: i,
+          website: "N/A",
+          keyword: "N/A",
+          clicked: false,
+          proxy: "N/A",
+          userAgent: "N/A",
+          screenResolution: "N/A",
+          isProductAds: IS_PRODUCT_ADS,
+          error: "None",
+          date: new Date()
+        }
+
+        this.logger.warn(`Starting Round: ${i}`);
+        this.comm.sendToBothWindows({
+          type: "STATISTICS",
+          payload: { statType: "ROUND_NO", statValue: i }
+        });
+        this.comm.sendToBothWindows({
+          type: "STATISTICS",
+          payload: { statType: "TOTAL_ROUNDS", statValue: noOfRound }
+        });
+
+        const PROXY = PROXIES[randomNum(0, PROXIES.length - 1)];
+        if (proxyMode === "Proxy") {
+          currentRoundStats.proxy = `${PROXY.type}://${PROXY.host}:${PROXY.port}`;
+          this.logger.warn("Using proxy mode.")
+          this.logger.table({ SELECTED_PROXY: PROXY });
+        }
+        else if (proxyMode === "HMA") {
+          this.logger.warn("Using HMA mode.")
+          currentRoundStats.proxy = "HMA";
+          this.logger.info("Running HMA IP Refresh Procedure...Please stop using mouse and keyboard until refreshed.");
+          await handleHMAProcedure();
+          this.logger.info("HMA IP Refreshed!");
+        } else {
+          this.logger.warn("Using no proxy mode.")
+          currentRoundStats.proxy = "None";
+        }
+
+        if (!persistentProfile) await this.cleanDirectory();
+        const geo = resolveGeo(PROXY, BOT_SETTINGS);
+        b.browser = await this.createBrowser(proxyMode, PROXY, geo.locale);
+
+        this.logger.info("Created Browser...");
+        this.comm.sendToBothWindows({
+          type: "CONDITION",
+          payload: "RUNNING"
+        });
+
+        if (keywordSequence === "Randomize") {
+          this.logger.info("Randomizing Keyword...");
+          KEYWORD = KEYWORDS[randomNum(0, KEYWORDS.length - 1)];
+          this.logger.info(`Selected Keyword: ${KEYWORD}`);
+          this.comm.sendToBotMainWindow({
+            type: "STATISTICS",
+            payload: { statType: "KEYWORD", statValue: KEYWORD }
+          });
+        }
+        else if (keywordSequence === "Sequential") {
+          this.logger.info("Sequential Keyword.");
+          KEYWORD = KEYWORDS[i % KEYWORDS.length];
+          this.logger.info(`Selected Keyword: ${KEYWORD}`);
+          this.comm.sendToBotMainWindow({
+            type: "STATISTICS",
+            payload: { statType: "KEYWORD", statValue: KEYWORD }
+          });
+        } else throw new Error("Invalid Keyword Sequence Option.");
+        currentRoundStats.keyword = KEYWORD;
+
+        let page = {} as Page;
+
+        const bot = new BotWorkFlow(b.browser, page);
+
+        try {
+          page = await bot.createTab(IS_INCOGNITO_MODE);
+          page.setBypassCSP(false);
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to create tab: \nReason: ${err.message}`);
+        }
+
+        try {
+          await bot.closeBlankTab();
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to close blank tab: \nReason: ${err.message}`);
+        }
+
+        try {
+          if (proxyMode === "Proxy") {
+            await bot.setProxyAuthentication(PROXY);
+          } else this.logger.info(`Not checking proxy authentication in ${proxyMode} mode.`);
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to set proxy authentication: \nReason: ${err.message}`);
+        }
+
+        try {
+          await bot.disableImagesOnPage(IS_IMAGES_DISABLED);
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to disable images: \nReason: ${err.message}`);
+        }
+
+        try {
+          await bot.setMouseMovements();
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to set mouse movements: \nReason: ${err.message}`);
+        }
+
+        try {
+          const browserVersion = await b.browser.version();
+          const persona = pickPersona({
+            mobileUAs: MOBILE_UAs,
+            desktopUAs: DESKTOP_UAs,
+            screenResolutions: SCREEN_RESOLUTIONS,
+            isMobile: IS_MOBILE,
+            proxy: PROXY,
+            botSettings: BOT_SETTINGS,
+            browserVersion,
+          });
+          currentRoundStats.userAgent = await bot.applyPersona(persona, browserVersion);
+          currentRoundStats.screenResolution = `${persona.screenWidth}x${persona.screenHeight}`;
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to apply browser persona: \nReason: ${err.message}`);
+        }
+
+        try {
+          if (browserInfoScreenEnabled) {
+            log.info("Browser Info Screen Enabled.");
+            await bot.navigateToBrowserInfoPage();
+          } else
+            log.info("Browser Info Screen Disabled.");
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to navigate to browser info page: \nReason: ${err.message}`);
+        }
+
+        // try {
+        //   const pages = [
+        //     "https://pixelscan.net/#what_website_see",
+        //     "https://bot-detector.rebrowser.net",
+        //     "https://www.browserscan.net/bot-detection",
+        //     "https://bot.sannysoft.com",
+        //     "https://fingerprint.com/products/bot-detection/"
+        //   ];
+        //   //  if (browserBotDetectionEnabled && browserBotDetectionPages?.length > 0) {
+        //   log.info("Browser Bot Detection Pages Enabled.");
+        //   await bot.navigateToBrowserBotDetectionPages(pages);
+        //   // } else
+        //   //  log.info("Browser Bot Detection Pages Disabled.");
+        // } catch (error) {
+        //   log.error(error);
+        //   const err = error as Error;
+        //   throw new Error(`Failed to navigate to browser detection pages: \nReason: ${err.message}`);
+        // }
+
+        try {
+          await bot.navigateToGoogleSearchPage(GOOGLE_URL);
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to navigate to Google search page: \nReason: ${err.message}`);
+        }
+
+        //await page.goto("https://2captcha.com/demo/recaptcha-v2")
+
+        this.logger.warn("Checking Captchas and Modals.");
+        await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleModal(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleConsentForm(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleLocationModal(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+
+        try {
+          await bot.searchGoogle(KEYWORD);
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to search on Google: \nReason: ${err.message}`);
+        }
+
+        this.logger.warn("Checking Captchas and Modals Again.");
+        // await handleRecaptcha(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleModal(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleConsentForm(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        await handleLocationModal(page);
+        await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+
+        try {
+          this.logger.info("Checking If Google SERP Page Blocked...");
+          await checkIfGoogleSERPpageBlocked(page);
+          this.logger.info("Google SERP page is not blocked.");
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Google SERP page blocked: \nReason: ${err.message}`);
+        }
+
+        try {
+          if (serpScrollingEnabled) {
+            await bot.scrollGoogleSearchPage()
+          } else {
+            this.logger.info("Google SERP page scrolling is disabled.");
+          }
+        } catch (error) {
+          log.error(error);
+          const err = error as Error;
+          throw new Error(`Failed to scroll Google search page: \nReason: ${err.message}`);
+        }
+
+        const adsWorkFlow = new AdsWorkFlow(config, this.logger);
+
+        if (await adsWorkFlow.adsExists(page)) {
+
+          if (targetAllWebsites) {
+            this.logger.warn("Targeting All Websites Ads.");
+          } else {
+            this.logger.warn("Targeting Selected Websites Ads.");
+          }
+
+          const { foundAds, notFoundAds, websitesThatDontHaveAds } = targetAllWebsites ? await adsWorkFlow.getAllWebsitesAds(page) :
+            await adsWorkFlow.getTargetedWebsitesAds(page);
+
+          this.logger.success(`%cTarget ADs Detected: %c${foundAds.length}`);
+          this.logger.failed(`%cNon Target ADs Detected: %c${notFoundAds.length}`);
+
+          for (const { website, index } of foundAds) {
+
+            currentRoundStats.date = new Date();
+
+            try {
+              this.logger.info(`Targeting Ad: ${website} at index: ${index}`);
+              const targetAdRepeat = await adsWorkFlow.clickAd(index, website, page);
+              await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+              if (process.env.GAB_DEBUG_STYLES === "1") {
+                await evaluateWrapper(targetAdRepeat, `e => e.style.setProperty("background", "#63ed63", "important")`, "")
+              }
+              await centerAndBorder(targetAdRepeat, { style: "solid", color: "#63ed63", width: 10 });
+              await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+              this.logger.info(`Successfully Clicked Ad: ${website}`)
+              currentRoundStats.website = website;
+              currentRoundStats.clicked = true;
+              currentRoundStats.error = "None";
+            }
+
+            catch (error) {
+              const err = error as Error;
+              log.error(error)
+              this.logger.error("Error occured during click procedure for ad: " + website);
+              this.logger.error(err.message);
+              await delay.wait(5);
+
+              currentRoundStats.website = website;
+              currentRoundStats.clicked = false;
+              currentRoundStats.error = `Error occured during click procedure for AD "${website}". Reason: ${err.message}`;
+
+              const pages = await b.browser.pages();
+              this.logger.info(`Tabs Opened: ${pages.length} and primary page URL: ${page.url()}`);
+
+              if (pages.length > 1) {
+                this.logger.info("Closing extra tab.")
+                await pages[1].close();
+              }
+
+              if (!page.url().includes("search")) {
+                this.logger.info("Going Back.")
+                await page.goBack();
+              }
+
+            }
+
+            finally {
+              this.logger.table({ Round_Stats: currentRoundStats });
+              try {
+                const clickStat = await ClickStats.create(currentRoundStats)
+                this.comm.sendToBotMainWindow({
+                  type: "CLICK_STATS",
+                  payload: {
+                    clickStats: [clickStat.toJSON()]
+                  }
+                })
+                this.logger.info("Successfully saved stats.")
+              } catch (error) {
+                log.error(error);
+                const err = error as Error;
+                this.logger.warn(`Failed to save click stats: \nReason: ${err.message}`);
+              }
+            }
+
+          }
+
+          for (const website of websitesThatDontHaveAds) {
+
+            currentRoundStats.date = new Date();
+
+            await delay.wait(1);
+            this.logger.info(`Website ${website} doesn't have ads.`);
+            currentRoundStats.website = website;
+            currentRoundStats.clicked = false;
+            currentRoundStats.error = "0 ADs Found For This Website.";
+            try {
+              const clickStat = await ClickStats.create(currentRoundStats)
+              this.comm.sendToBotMainWindow({
+                type: "CLICK_STATS",
+                payload: {
+                  clickStats: [clickStat.toJSON()]
+                }
+              })
+              this.logger.info("Successfully saved stats for 0 ads website.")
+            } catch (error) {
+              log.error(error);
+              const err = error as Error;
+              this.logger.warn(`Failed to save click stats for 0 ads website: \nReason: ${err.message}`);
+            }
+
+          }
+
+        } else {
+          this.logger.info(`No ${IS_PRODUCT_ADS ? "Product" : "Text"} Ads Found`);
+          currentRoundStats.clicked = false;
+          currentRoundStats.error = "0 Page ADs";
+          this.logger.table({ Round_Stats: currentRoundStats });
+          try {
+            const clickStat = await ClickStats.create(currentRoundStats)
+            this.comm.sendToBotMainWindow({
+              type: "CLICK_STATS",
+              payload: {
+                clickStats: [clickStat.toJSON()]
+              }
+            })
+            this.logger.info("Successfully saved stats for 0 ads in page.")
+          } catch (error) {
+            log.error(error);
+            const err = error as Error;
+            this.logger.warn(`Failed to save click stats for 0 ads in page: \nReason: ${err.message}`);
+          }
+        }
+
+        this.logger.info(`Round ${i} Completed.`);
+        this.logger.info('Closing Browser.')
+
+        await b.browser.close();
+        this.logger.info('Browser Closed.')
+        b.browser = null;
+
+      } catch (error) {
+        if (this.isStopped === false) {
+          log.error(error);
+          const err = error as Error;
+          this.logger.error(`Error in round ${i}: \nReason: ${err.message}`);
+          try {
+            const clickStat = await ClickStats.create({
+              campaignId,
+              roundNo: i,
+              website: "N/A",
+              keyword: "N/A",
+              clicked: false,
+              proxy: "N/A",
+              userAgent: "N/A",
+              screenResolution: "N/A",
+              isProductAds: IS_PRODUCT_ADS,
+              error: `Round Crashed! ${err.message}`,
+              date: new Date()
+            })
+            this.comm.sendToBotMainWindow({
+              type: "CLICK_STATS",
+              payload: {
+                clickStats: [clickStat.toJSON()]
+              }
+            })
+            this.logger.info("Successfully saved stats for round crashed.")
+            await b.browser?.close();
+            this.logger.info('Browser Closed.')
+            b.browser = null;
+          } catch (error) {
+            log.error(error);
+            const err = error as Error;
+            this.logger.warn(`Failed to save click stats for round crashed: \nReason: ${err.message}`);
+          }
+        } else {
+          this.logger.warn("Gracefully stopped.");
+        }
+      }
+
+      if (!persistentProfile) await this.cleanDirectory();
+      await this.updateDiskSpace();
+
+
+    } //END ROUND FOR LOOP
+
+    this.logger.info("All Rounds Completed.");
+    //DEBUG
+    //await delay.wait(1600);
+  }
+
+  async cleanDirectory() {
+    try {
+
+      this.logger.info("Cleaning directory...")
+      const delay = new Delay();
+      await delay.wait(3);
+
+      await fse.emptyDir(this.PROFILE_DIR_PATH);
+      this.logger.info("Profile directory cleaned.")
+    }
+    catch (error) {
+      log.error(error);
+      const err = error as Error;
+      this.logger.warn(`Error cleaning profile directory: \nReason: ${err.message}`);
+    }
+  }
+
+  async updateDiskSpace() {
+    try {
+      this.comm.sendToBothWindows({
+        type: "INIT_DATA",
+        payload: {
+          dataType: "DISK_SPACE",
+          dataValue: await getDiskSpace()
+        }
+      })
+      this.logger.info("Successfully updated disk space.")
+    } catch (error) {
+      log.error(error);
+      const err = error as Error;
+      this.logger.warn(`Failed to update disk space: \nReason: ${err.message}`);
+    }
+  }
+
+}

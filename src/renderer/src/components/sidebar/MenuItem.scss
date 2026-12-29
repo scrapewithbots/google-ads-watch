@@ -1,0 +1,38 @@
+  li.menu-container {
+    list-style: none;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    border-bottom: solid 1px #fff;
+  }
+
+  .icon-placeholder {
+    padding: 10px;
+    font-size: 30px !important;
+    color: #ffffff;
+  }
+
+  .text-placeholder {
+    display: flex;
+    align-items: center;
+    margin-top: -5px;
+    padding: 5px;
+    font-size: 20px !important;
+    text-align: center;
+    width: 200px;
+    height: 20px;
+    flex: 1;
+    color: #ffffff;
+    -webkit-touch-callout: none;
+    /* iOS Safari */
+    -webkit-user-select: none;
+    /* Safari */
+    -khtml-user-select: none;
+    /* Konqueror HTML */
+    -moz-user-select: none;
+    /* Firefox */
+    -ms-user-select: none;
+    /* Internet Explorer/Edge */
+    user-select: none;
+  }

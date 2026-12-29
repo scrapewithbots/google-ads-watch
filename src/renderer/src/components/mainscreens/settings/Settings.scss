@@ -1,0 +1,40 @@
+.settings-container {
+    display: flex;
+    /* background-color: aqua; */
+    flex-direction: column;
+    flex: 1;
+    // background: red;
+}
+
+.main-screen-heading {
+    align-self: center;
+}
+
+.settings {
+    display: flex;
+    flex-direction: column;
+    // background: green;
+    height: 100%;
+}
+
+.settings .appbar{
+    background: var(--main-theme) ;
+    color: #fff;
+}
+
+.tab-container{
+    height: 100%;
+    // background:rgb(15, 255, 47);
+}
+
+.settings .tab-actual-container{
+    display: flex;
+    // padding: 0px 20px 0px 20px;
+    /* background-color: red; */
+    height: 100%;
+    background:rgb(255, 255, 255);
+}
+
+header.MuiPaper-elevation4 {
+    box-shadow: rgba(0, 0, 0, 0.16) 0px 1px 4px;
+}

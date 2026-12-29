@@ -1,0 +1,128 @@
+.logs-module {
+   
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    height: 100%;
+    background-color: black;
+    background-color: #000000;
+    background-image: linear-gradient(147deg, #000000 0%, #2c3e50 74%);
+    background-color: #000000;
+    background-image: linear-gradient(147deg, #000000 0%, #012239 74%);
+
+    .Titlebar {
+        display: flex;
+        background: var(--main-theme);
+        padding: 10px;
+        height: 25px;
+        align-items: center;
+        -webkit-app-region: drag;
+        z-index: 999;
+        font-family: 'Roboto', sans-serif;
+        font-weight: 500;
+        width: 100%;
+    }
+
+    .waiting-time{
+        color: #fff;
+        margin-left: 10px;
+
+        span{
+            font-weight: 500;
+            background: #fff;
+            padding: 2px 5px;
+            border-radius: 5px;
+            color: #000;
+        }
+    }
+
+    .title {
+        display: flex;
+        flex: 0.55;
+        justify-content: flex-end;
+        color: rgb(255, 255, 255);
+    }
+
+    .title-actions {
+        display: flex;
+        justify-content: flex-end;
+        flex: 0.45;
+    }
+
+    .title-action {
+        padding: 3px;
+        -webkit-app-region: no-drag;
+        color: rgb(255, 255, 255);
+    }
+
+    .logs-box {
+        overflow-y: scroll;
+
+        &::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+
+        /* Track */
+        &::-webkit-scrollbar-track {
+            display: none
+        }
+
+        /* Handle */
+        &::-webkit-scrollbar-thumb {
+            background: #fff;
+            border-radius: 10px;
+        }
+
+        /* Handle on hover */
+        &::-webkit-scrollbar-thumb:hover {
+            background: #000;
+        }
+
+        [data-method] div:nth-child(2) {
+            color: #fff;
+        }
+    }
+
+    .footer {
+        display: flex;
+        background: var(--main-theme);
+        height: 70px;
+        width: 100%;
+        margin-top: auto;
+        padding: 10px;
+        box-sizing: border-box;
+        align-self: center;
+        gap: 13px;
+
+       > div {
+            display: flex;
+            align-items: center;
+            height: 100%;
+            flex-direction: column;
+            justify-content: center;
+            gap: 5px;
+
+            label {
+                color: #fff;
+            }
+        }
+
+        .max-logs{
+            margin-left: auto;
+        }
+
+        span.highlight {
+            font-weight: 500;
+            background: #fff;
+            padding: 2px 5px;
+            border-radius: 5px;
+            color: #000;
+            margin-left: 5px;
+        }
+
+    }
+
+}

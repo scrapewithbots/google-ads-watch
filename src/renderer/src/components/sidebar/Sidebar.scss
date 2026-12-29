@@ -1,0 +1,15 @@
+@import "../../App.scss";
+
+div.sidebarBackground {
+    position: absolute;
+    top: 0px;
+    left: 0;
+    bottom: 0;
+    width: 250px;
+    background: rgba(124, 0, 133, 0);
+    background: var(--main-theme);
+    margin-top: 45px;
+    -webkit-app-region: no-drag;
+    z-index: 999;
+    box-shadow: rgb(0 0 0 / 35%) 5px 15px 15px;
+}

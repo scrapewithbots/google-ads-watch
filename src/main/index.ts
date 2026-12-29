@@ -1,0 +1,470 @@
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import * as settings from 'electron-settings';
+import * as path from 'path';
+import { Browser } from 'puppeteer';
+import log from 'electron-log';
+
+import { IClickStats, TBotServerEvents, TMainServerEvents, TSettingsType, TUIServerEvents} from'./types/types';
+import { GoogleAdwordBot } from './adword-bot';
+import { GAB_Logger } from './logger/logs';
+import { GAB_Communicator } from './communicator/communicator';
+import { getDeviceId, getDiskSpace } from './helpers/helpers';
+import ClickStats from './database/models/clickstats.model';
+import { IConfig } from './adword-bot/types';
+
+// import installExtension, { REACT_DEVELOPER_TOOLS } from "electron-devtools-installer";
+
+class MainApp {
+
+  private mainWindow: BrowserWindow | null = null;
+  private logWindow: BrowserWindow | null = null;
+  private readonly b = { browser: null } as { browser: Browser | null };
+  private readonly comm = GAB_Communicator.getInstance();
+  private readonly logger = GAB_Logger.getInstance();
+
+  constructor() {
+
+    app.once('ready', async () => {
+
+      try {
+
+        try {
+          log.log("App is ready! Creating Log Window.")
+          this.logWindow = await this.createLogWindow();
+          log.log("Log Window created!")
+        } catch (error) {
+          log.error("Error creating log window: " + error)
+          const err = error as Error;
+          throw new Error(`Error creating log window: ${err.message}`);
+        }
+
+        try {
+          log.log("App is ready! Creating Main Window.")
+          this.mainWindow = await this.createMainWindow();
+          log.log("Main Window created!")
+        } catch (error) {
+          log.error("Error creating main window: " + error)
+          const err = error as Error;
+          throw new Error(`Error creating main window: ${err.message}`);
+        }
+
+        try {
+          log.log("Windows Created! Initializing communicator.")
+          GAB_Communicator.init({
+            mainWindow: this.mainWindow,
+            logWindow: this.logWindow
+          });
+        } catch (error) {
+          log.error("Error initializing communicator: " + error)
+          const err = error as Error;
+          throw new Error(`Error initializing communicator: ${err.message}`);
+        }
+
+        try {
+          log.log("Communicator initialized! Initializing Events.")
+          this.listenBotEvents(this.logWindow);
+          this.listenMainEvents(this.mainWindow);
+          log.log("Listening Events!")
+        } catch (error) {
+          log.error("Error initializing events: " + error)
+          const err = error as Error;
+          throw new Error(`Error initializing events: ${err.message}`);
+        }
+
+        try {
+          log.log("Syncing Stats DB.")
+          await ClickStats.sync();
+          log.log("Stats DB Syncronized!")
+        } catch (error) {
+          log.error("Error syncing stats DB: " + error)
+          const err = error as Error;
+          throw new Error(`Error syncing stats DB: ${err.message}`);
+        }
+
+        try {
+          log.log("Sending Window Loaded Request.")
+          for (let attempt = 0; attempt < 20; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            if (!this.mainWindow || this.mainWindow.isDestroyed()) break;
+            this.mainWindow.webContents.send('WINDOW_LOADED');
+          }
+          log.log("Window Loaded Request Sent!")
+        } catch (error) {
+          log.error("Error sending window loaded request: " + error)
+          const err = error as Error;
+          throw new Error(`Error sending window loaded request: ${err.message}`);
+        }
+
+        try {
+          const stats = await ClickStats.findAll()
+          this.comm.sendToBotMainWindow({
+            type: "CLICK_STATS",
+            payload: {
+              clickStats: stats.map((stat) => stat.toJSON() as IClickStats)
+            }
+          })
+        } catch (error) {
+          log.error("Error sending click stats: " + error)
+          const err = error as Error;
+          throw new Error(`Error sending click stats: ${err.message}`);
+        }
+
+        try {
+          this.comm.sendToBothWindows({
+            type: "INIT_DATA",
+            payload: {
+              dataType: "BOT_VERSION",
+              dataValue: app.getVersion(),
+            }
+          })
+          this.comm.sendToBothWindows({
+            type: "INIT_DATA",
+            payload: {
+              dataType: "DISK_SPACE",
+              dataValue: await getDiskSpace(),
+            }
+          })
+          this.comm.sendToBothWindows({
+            type: "INIT_DATA",
+            payload: {
+              dataType: "DEVICE_ID",
+              dataValue: await getDeviceId(),
+            }
+          })
+        } catch (error) {
+          log.error("Error sending init data: " + error)
+          const err = error as Error;
+          throw new Error(`Error sending init data: ${err.message}`);
+        }
+
+        try {
+          this.listenUIEvents(this.mainWindow, this.logWindow);
+        } catch (error) {
+          log.error("Error listening UI events: " + error)
+          const err = error as Error;
+          throw new Error(`Error listening UI events: ${err.message}`);
+        }
+
+      }
+      catch (error) {
+        log.error(error);
+        const err = error as Error;
+        dialog.showErrorBox("Error During Initializing. You Should Not Use Bot Further In This Case.", err.message);
+      }
+    });
+
+    app.on('window-all-closed', () => {
+      if (process.platform !== 'darwin') {
+        app.quit();
+      }
+    });
+
+    app.on('activate', async () => {
+      if (this.logWindow === null) {
+        log.log("App is activated! Creating Log Window.")
+        this.logWindow = await this.createLogWindow();
+        log.log("Log Window created! Setting Log Window as Communicator.")
+        GAB_Communicator.setLogWindow(this.logWindow);
+        log.log("Log Window set as Communicator! Initializing Log Window Events.")
+        this.listenBotEvents(this.logWindow);
+        log.log("Listening for events.")
+      }
+      if (this.mainWindow === null) {
+        log.log("App is activated! Creating Main Window.")
+        this.mainWindow = await this.createMainWindow();
+        log.log("Main Window created! Setting Main Window as Communicator.")
+        GAB_Communicator.setMainWindow(this.mainWindow);
+        log.log("Main Window set as Communicator! Initializing Main Window Events.")
+        this.listenMainEvents(this.mainWindow);
+        log.log("Listening for events.")
+      }
+    });
+
+  }
+
+  createMainWindow(): Promise<BrowserWindow> {
+    return new Promise((resolve, reject) => {
+
+      try {
+        console.log("Creating Main Window")
+        const mainWindow = new BrowserWindow({
+          width: 1060,
+          height: 700,
+          minWidth: 1000,
+          minHeight: 700,
+          title: "Google Adword Bot",
+          frame: false,
+          transparent: true,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            preload: path.join(__dirname, '../preload/index.js'),
+            sandbox: false
+          },
+        });
+
+        mainWindow.setMenu(null)
+        mainWindow.setPosition(830, 155)
+
+        if (app.isPackaged) {
+          // 'build/index.html'
+          mainWindow.loadURL(`file://${path.join(__dirname, '../renderer/index.html')}`);
+          //mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+        } else {
+          mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] as string);
+        }
+
+        if (!app.isPackaged) {
+          mainWindow.webContents.openDevTools({ mode: "detach" });
+        }
+
+        mainWindow.on('closed', () => this.mainWindow = null);
+        // this.listenSettingsEvents()
+        mainWindow.on('ready-to-show', () => resolve(mainWindow))
+
+      } catch (error) {
+        reject(error);
+      }
+    })
+  }
+
+  createLogWindow(): Promise<BrowserWindow> {
+    return new Promise((resolve, reject) => {
+
+      try {
+        console.log("Creating Log Window")
+        const logWindow = new BrowserWindow({
+          width: 1000,
+          height: 700,
+          minWidth: 1000,
+          minHeight: 700,
+          title: "GAB Logs",
+          frame: false,
+          transparent: true,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            preload: path.join(__dirname, '../preload/index.js'),
+            sandbox: false
+          },
+        });
+
+        logWindow.setMenu(null)
+        logWindow.setPosition(130, 155)
+
+        if (app.isPackaged) {
+          // 'build/index.html'
+          logWindow.loadURL(`file://${path.join(__dirname, '../renderer/index.html#logs')}`);
+        } else {
+          logWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL'] as string}/logs`);
+        }
+
+        logWindow.on('ready-to-show', () => {
+          if (!app.isPackaged) {
+            logWindow.webContents.openDevTools({ mode: "detach" });
+          }
+          resolve(logWindow)
+        })
+        logWindow.on('closed', () => this.logWindow = null);
+        // this.listenBotEvents(this.logWindow);
+
+      } catch (error) {
+        reject(error);
+      }
+
+    })
+  }
+
+  listenMainEvents = (_: BrowserWindow) => {
+    ipcMain.on("GET_SETTINGS", async (_, type: TSettingsType) => {
+      console.log(`GET_SETTINGS: ${type}`);
+      const gabSetting = await settings.get(type);
+      console.log(gabSetting)
+      this.mainWindow?.webContents.send("GET_SETTINGS", { type, gabSetting });
+    });
+
+    ipcMain.on("SAVE_SETTINGS", async (_, { name, data }) => {
+      console.log("SAVE_SETTINGS REQUEST", name, data);
+      settings.set(name, data);
+    });
+
+    ipcMain.on("MAIN", (_, event: TMainServerEvents) => {
+      switch (event.type) {
+
+        case "LICENSE_VALIDATED":
+          const lisKey = event.payload.licenseKey;
+          // autoUpdater.addAuthHeader(`License ${lisKey}`);
+          // autoUpdater.checkForUpdatesAndNotify();
+          // this.logger.info("Update System Initialized!");
+
+          this.logger.warn(`
+          License Key: ${lisKey}
+          Platform: ${process.platform}
+          Arch: ${process.arch}
+          Version: ${app.getVersion()}
+          `)
+
+          // autoUpdater.on("checking-for-update", () => {
+          //   this.logger.warn(`Checking for update...`);
+          // });
+          // autoUpdater.on("update-not-available", () => {
+          //   this.logger.warn("Update not available!");
+          // });
+          // autoUpdater.on('update-available', () => {
+          //   this.logger.warn("Update available!");
+          // });
+          // autoUpdater.on('update-downloaded', () => {
+          //   this.logger.warn("Update downloaded!");
+          //   autoUpdater.quitAndInstall();
+          // });
+
+          // autoUpdater.on("error", (error) => {
+          //   this.logger.error("Update error!", error);
+          // });
+
+          // autoUpdater.on("download-progress", (progress) => {
+          //   this.logger.warn("Download progress...", progress);
+          // });
+
+          // autoUpdater.on("login", (authInfo, callback) => {
+          //   this.logger.warn("Login...", authInfo);
+          // })
+          break;
+
+      }
+    });
+  }
+
+  listenBotEvents(_: BrowserWindow) {
+
+    const gab = new GoogleAdwordBot()
+
+    ipcMain.on("BOT", async (_, name: TBotServerEvents) => {
+
+      // this.logger.info("BOT REQUEST: ", name);
+
+      //  try {
+
+      switch (name) {
+
+        case "START":
+
+          if (this.b.browser !== null) {
+            this.logger.info("Browser already running!");
+            return;
+          }
+
+          this.logger.info("Starting Bot...");
+          this.comm.sendToBothWindows({
+            type: "CONDITION",
+            payload: "STARTING"
+          });
+          let config: null | IConfig = null;
+          try {
+            config = await gab.getConfigs();
+          }
+          catch (error) {
+            const err = error as Error;
+            this.logger.error(err.message);
+          }
+          gab.isStopped = false;
+          if (config) {
+            await gab.runBot({ config }, this.b);
+          }
+          this.b.browser = null;
+          this.comm.sendToBothWindows({
+            type: "CONDITION",
+            payload: "IDLE"
+          });
+
+          break;
+
+        case "STOP":
+
+          if (this.b.browser === null) {
+            this.logger.info("Bot is not running so can't stop it.");
+            return;
+          }
+
+          if (this.b.browser.process()?.killed) {
+            this.logger.info("Bot is already killed so can't stop it.");
+            return;
+          }
+
+          this.logger.warn("Stopping Bot.")
+          gab.isStopped = true;
+          await this.b.browser.close();
+          this.b.browser = null;
+          this.comm.sendToBothWindows({
+            type: "CONDITION",
+            payload: "IDLE"
+          });
+
+          break;
+
+        case "CLEAR_DB":
+          try {
+            this.logger.info("Clearing DB...");
+            await ClickStats.destroy({ where: {} });
+            this.logger.info("DB cleared.");
+          } catch (err) {
+            const error = err as Error;
+            this.logger.error(error.message);
+          }
+          break;
+
+        default:
+          break;
+
+      }
+
+    });
+
+  }
+
+  listenUIEvents = (mainWindow: BrowserWindow, logWindow: BrowserWindow) => {
+    ipcMain.on("UI", (_, event: TUIServerEvents) => {
+
+      switch (event.window) {
+
+        case "MAIN_WINDOW":
+          switch (event.action) {
+            case "MINIMIZE":
+              mainWindow.minimize();
+              break;
+            case "MAXIMIZE":
+              if (mainWindow.isMaximized())
+                mainWindow.unmaximize();
+              else
+                mainWindow.maximize();
+              break;
+            case "CLOSE":
+              mainWindow.close();
+              break;
+          } break;
+
+        case "LOG_WINDOW":
+          switch (event.action) {
+            case "MINIMIZE":
+              logWindow.minimize();
+              break;
+            case "MAXIMIZE":
+              if (logWindow.isMaximized())
+                logWindow.unmaximize();
+              else
+                logWindow.maximize();
+              break;
+            case "CLOSE":
+              logWindow.close();
+              break;
+          } break;
+
+      }
+
+    });
+
+  }
+
+}
+
+new MainApp();

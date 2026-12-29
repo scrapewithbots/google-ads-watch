@@ -1,0 +1,41 @@
+.proxy-readonly-table-container {
+   
+    display: flex;
+    overflow-y: scroll;
+    contain: size;
+    height: 250px;
+
+    table.proxy-readonly-table {
+        width: 100%;
+        border-collapse: collapse;
+        color: #000;
+
+        td,
+        th {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+
+        th{
+            top: 0;
+            position: sticky;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+
+        tr:hover {
+            background-color: #ddd;
+        }
+
+        th {
+            padding-top: 12px;
+            padding-bottom: 12px;
+            text-align: left;
+            background-color: var(--backup-main-theme);
+            color: white;
+            font-weight: 500;
+        }
+    }
+}

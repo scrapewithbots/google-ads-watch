@@ -1,0 +1,338 @@
+import { Page } from 'puppeteer';
+import { IProxy, IBotSettings } from './types';
+
+export interface IPersona {
+    userAgent: string;
+    os: 'windows' | 'macos' | 'linux' | 'android' | 'ios';
+    navigatorPlatform: string;
+    uaPlatform: string;
+    platformVersion: string;
+    architecture: string;
+    model: string;
+    mobile: boolean;
+    screenWidth: number;
+    screenHeight: number;
+    windowWidth: number;
+    windowHeight: number;
+    timezone: string;
+    locale: string;
+    languages: string[];
+    acceptLanguage: string;
+    hardwareConcurrency: number;
+    deviceMemory: number;
+    webglVendor: string;
+    webglRenderer: string;
+    maxTouchPoints: number;
+    dpr: number;
+    windowX: number;
+    windowY: number;
+}
+
+interface IGeoInfo { timezone: string; locale: string; languages: string[] }
+
+const COUNTRY_GEO: Record<string, IGeoInfo> = {
+    us: { timezone: 'America/New_York', locale: 'en-US', languages: ['en-US', 'en'] },
+    gb: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
+    uk: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
+    ca: { timezone: 'America/Toronto', locale: 'en-CA', languages: ['en-CA', 'en'] },
+    au: { timezone: 'Australia/Sydney', locale: 'en-AU', languages: ['en-AU', 'en'] },
+    nz: { timezone: 'Pacific/Auckland', locale: 'en-NZ', languages: ['en-NZ', 'en'] },
+    ie: { timezone: 'Europe/Dublin', locale: 'en-IE', languages: ['en-IE', 'en'] },
+    de: { timezone: 'Europe/Berlin', locale: 'de-DE', languages: ['de-DE', 'de', 'en'] },
+    fr: { timezone: 'Europe/Paris', locale: 'fr-FR', languages: ['fr-FR', 'fr', 'en'] },
+    es: { timezone: 'Europe/Madrid', locale: 'es-ES', languages: ['es-ES', 'es', 'en'] },
+    it: { timezone: 'Europe/Rome', locale: 'it-IT', languages: ['it-IT', 'it', 'en'] },
+    nl: { timezone: 'Europe/Amsterdam', locale: 'nl-NL', languages: ['nl-NL', 'nl', 'en'] },
+    be: { timezone: 'Europe/Brussels', locale: 'nl-BE', languages: ['nl-BE', 'nl', 'en'] },
+    ch: { timezone: 'Europe/Zurich', locale: 'de-CH', languages: ['de-CH', 'de', 'en'] },
+    at: { timezone: 'Europe/Vienna', locale: 'de-AT', languages: ['de-AT', 'de', 'en'] },
+    se: { timezone: 'Europe/Stockholm', locale: 'sv-SE', languages: ['sv-SE', 'sv', 'en'] },
+    no: { timezone: 'Europe/Oslo', locale: 'nb-NO', languages: ['nb-NO', 'no', 'en'] },
+    dk: { timezone: 'Europe/Copenhagen', locale: 'da-DK', languages: ['da-DK', 'da', 'en'] },
+    fi: { timezone: 'Europe/Helsinki', locale: 'fi-FI', languages: ['fi-FI', 'fi', 'en'] },
+    pl: { timezone: 'Europe/Warsaw', locale: 'pl-PL', languages: ['pl-PL', 'pl', 'en'] },
+    pt: { timezone: 'Europe/Lisbon', locale: 'pt-PT', languages: ['pt-PT', 'pt', 'en'] },
+    br: { timezone: 'America/Sao_Paulo', locale: 'pt-BR', languages: ['pt-BR', 'pt', 'en'] },
+    mx: { timezone: 'America/Mexico_City', locale: 'es-MX', languages: ['es-MX', 'es', 'en'] },
+    ar: { timezone: 'America/Argentina/Buenos_Aires', locale: 'es-AR', languages: ['es-AR', 'es', 'en'] },
+    cl: { timezone: 'America/Santiago', locale: 'es-CL', languages: ['es-CL', 'es', 'en'] },
+    co: { timezone: 'America/Bogota', locale: 'es-CO', languages: ['es-CO', 'es', 'en'] },
+    in: { timezone: 'Asia/Kolkata', locale: 'en-IN', languages: ['en-IN', 'en'] },
+    pk: { timezone: 'Asia/Karachi', locale: 'en-PK', languages: ['en-PK', 'en'] },
+    id: { timezone: 'Asia/Jakarta', locale: 'id-ID', languages: ['id-ID', 'id', 'en'] },
+    ph: { timezone: 'Asia/Manila', locale: 'en-PH', languages: ['en-PH', 'en'] },
+    sg: { timezone: 'Asia/Singapore', locale: 'en-SG', languages: ['en-SG', 'en'] },
+    my: { timezone: 'Asia/Kuala_Lumpur', locale: 'en-MY', languages: ['en-MY', 'en'] },
+    jp: { timezone: 'Asia/Tokyo', locale: 'ja-JP', languages: ['ja-JP', 'ja', 'en'] },
+    kr: { timezone: 'Asia/Seoul', locale: 'ko-KR', languages: ['ko-KR', 'ko', 'en'] },
+    hk: { timezone: 'Asia/Hong_Kong', locale: 'zh-HK', languages: ['zh-HK', 'zh', 'en'] },
+    tw: { timezone: 'Asia/Taipei', locale: 'zh-TW', languages: ['zh-TW', 'zh', 'en'] },
+    th: { timezone: 'Asia/Bangkok', locale: 'th-TH', languages: ['th-TH', 'th', 'en'] },
+    vn: { timezone: 'Asia/Ho_Chi_Minh', locale: 'vi-VN', languages: ['vi-VN', 'vi', 'en'] },
+    ae: { timezone: 'Asia/Dubai', locale: 'en-AE', languages: ['en-AE', 'en'] },
+    sa: { timezone: 'Asia/Riyadh', locale: 'ar-SA', languages: ['ar-SA', 'ar', 'en'] },
+    il: { timezone: 'Asia/Jerusalem', locale: 'he-IL', languages: ['he-IL', 'he', 'en'] },
+    tr: { timezone: 'Europe/Istanbul', locale: 'tr-TR', languages: ['tr-TR', 'tr', 'en'] },
+    ru: { timezone: 'Europe/Moscow', locale: 'ru-RU', languages: ['ru-RU', 'ru', 'en'] },
+    ua: { timezone: 'Europe/Kyiv', locale: 'uk-UA', languages: ['uk-UA', 'uk', 'en'] },
+    za: { timezone: 'Africa/Johannesburg', locale: 'en-ZA', languages: ['en-ZA', 'en'] },
+    ng: { timezone: 'Africa/Lagos', locale: 'en-NG', languages: ['en-NG', 'en'] },
+    ke: { timezone: 'Africa/Nairobi', locale: 'en-KE', languages: ['en-KE', 'en'] },
+    eg: { timezone: 'Africa/Cairo', locale: 'ar-EG', languages: ['ar-EG', 'ar', 'en'] },
+};
+
+const GPU_POOL = [
+    { vendor: 'Google Inc. (NVIDIA)', renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)' },
+    { vendor: 'Google Inc. (NVIDIA)', renderer: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)' },
+    { vendor: 'Google Inc. (Intel)', renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)' },
+    { vendor: 'Google Inc. (AMD)', renderer: 'ANGLE (AMD, AMD Radeon RX 580 Series Direct3D11 vs_5_0 ps_5_0, D3D11)' },
+];
+
+const randInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pick = <T>(arr: T[]): T => arr[randInt(0, arr.length - 1)];
+
+const inferOS = (ua: string): IPersona['os'] => {
+    if (/Android/i.test(ua)) return 'android';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'macos';
+    if (/Linux/i.test(ua)) return 'linux';
+    return 'windows';
+};
+
+const osDetails = (os: IPersona['os']): Pick<IPersona, 'navigatorPlatform' | 'uaPlatform' | 'platformVersion' | 'architecture' | 'model' | 'maxTouchPoints'> => {
+    if (os === 'windows') return { navigatorPlatform: 'Win32', uaPlatform: 'Windows', platformVersion: pick(['10.0.0', '15.0.0']), architecture: 'x86', model: '', maxTouchPoints: 0 };
+    if (os === 'macos') return { navigatorPlatform: 'MacIntel', uaPlatform: 'macOS', platformVersion: pick(['14.6.0', '13.6.0', '15.1.0']), architecture: 'x86', model: '', maxTouchPoints: 0 };
+    if (os === 'linux') return { navigatorPlatform: 'Linux x86_64', uaPlatform: 'Linux', platformVersion: '', architecture: 'x86', model: '', maxTouchPoints: 0 };
+    if (os === 'android') return { navigatorPlatform: 'Linux armv81', uaPlatform: 'Android', platformVersion: pick(['14.0.0', '13.0.0', '12.0.0']), architecture: 'arm', model: pick(['Pixel 8', 'SM-S918B', 'SM-A546E']), maxTouchPoints: 5 };
+    return { navigatorPlatform: 'iPhone', uaPlatform: 'iOS', platformVersion: pick(['17.5.0', '18.0.0']), architecture: 'arm', model: 'iPhone', maxTouchPoints: 5 };
+};
+
+const parseResolution = (res: string): { width: number; height: number } | null => {
+    const parts = res.replace(/\s/g, '').split(/x/i);
+    const width = Number.parseInt(parts[0]);
+    const height = Number.parseInt(parts[1]);
+    if (!width || !height) return null;
+    return { width, height };
+};
+
+const normalizeUA = (ua: string, browserMajor: string): string => {
+    let out = ua;
+    const chromeMatch = out.match(/Chrome\/(\d+)(?:\.\d+){0,3}/);
+    if (chromeMatch) {
+        const major = Number.parseInt(chromeMatch[1]);
+        if (major < 120) {
+            out = out.replace(/Chrome\/\d+(?:\.\d+){0,3}/, `Chrome/${browserMajor}.0.0.0`);
+            out = out.replace(/\sEdge\/\d+(?:\.\d+)*/, '');
+            out = out.replace(/\sOPR\/\d+(?:\.\d+)*/, '');
+            out = out.replace(/Version\/\d+(?:\.\d+)*\s/, '');
+        }
+    }
+    return out;
+};
+
+export const resolveGeo = (proxy: IProxy | undefined, botSettings: IBotSettings): IGeoInfo => {
+    if (process.env.GAB_TIMEZONE || process.env.GAB_LOCALE) {
+        const locale = process.env.GAB_LOCALE || 'en-US';
+        return {
+            timezone: process.env.GAB_TIMEZONE || COUNTRY_GEO.us.timezone,
+            locale,
+            languages: [locale, locale.split('-')[0]],
+        };
+    }
+    const anySettings = botSettings as any;
+    if (anySettings?.timezone) {
+        const locale = anySettings.locale || 'en-US';
+        return { timezone: anySettings.timezone, locale, languages: [locale, locale.split('-')[0]] };
+    }
+    const username = proxy?.username || '';
+    const match = username.match(/__cr\.([a-zA-Z]{2})/) || username.match(/(?:^|[;\-_])cr[._-]?([a-zA-Z]{2})/) || username.match(/country[-_]?([a-zA-Z]{2})/i);
+    const country = match ? match[1].toLowerCase() : '';
+    if (COUNTRY_GEO[country]) return COUNTRY_GEO[country];
+    const systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York';
+    return { timezone: systemTz, locale: 'en-US', languages: ['en-US', 'en'] };
+};
+
+export const pickPersona = (opts: {
+    mobileUAs: string[];
+    desktopUAs: string[];
+    screenResolutions: string[];
+    isMobile: boolean;
+    proxy?: IProxy;
+    botSettings: IBotSettings;
+    browserVersion: string;
+}): IPersona => {
+    const browserMajor = (opts.browserVersion.match(/(\d+)/) || ['0', '0'])[1];
+    const rawUas = opts.isMobile ? opts.mobileUAs : opts.desktopUAs;
+    let pool = rawUas.slice();
+    if (pool.length === 0) pool = opts.isMobile ? opts.desktopUAs : opts.mobileUAs;
+    if (!opts.isMobile) {
+        const windowsUAs = pool.filter((ua) => inferOS(ua) === 'windows');
+        if (windowsUAs.length > 0) pool = windowsUAs;
+    } else {
+        const mobileUAs = pool.filter((ua) => ['android', 'ios'].includes(inferOS(ua)));
+        if (mobileUAs.length > 0) pool = mobileUAs;
+    }
+    const rawUa = pool.length > 0 ? pick(pool) : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+    const userAgent = normalizeUA(rawUa, browserMajor);
+    const os = inferOS(userAgent);
+
+    const parsedResolutions = opts.screenResolutions.map(parseResolution).filter((r): r is { width: number; height: number } => !!r);
+    let scopedResolutions = parsedResolutions.filter((r) => (opts.isMobile ? r.width <= 600 : r.width > 600));
+    if (scopedResolutions.length === 0) scopedResolutions = parsedResolutions;
+    if (scopedResolutions.length === 0) scopedResolutions = [{ width: opts.isMobile ? 390 : 1920, height: opts.isMobile ? 844 : 1080 }];
+    const resolution = pick(scopedResolutions);
+
+    const details = osDetails(os);
+    const geo = resolveGeo(opts.proxy, opts.botSettings);
+    const gpu = pick(GPU_POOL);
+    const screenWidth = resolution.width;
+    const screenHeight = resolution.height;
+    const windowWidth = Math.max(800, Math.min(screenWidth, screenWidth - randInt(0, 80)));
+    const windowHeight = Math.max(560, Math.min(screenHeight, screenHeight - randInt(100, 160)));
+    const hardwareConcurrency = pick([4, 8, 8, 12, 16]);
+
+    return {
+        userAgent,
+        os,
+        ...details,
+        mobile: opts.isMobile,
+        screenWidth,
+        screenHeight,
+        windowWidth,
+        windowHeight,
+        timezone: geo.timezone,
+        locale: geo.locale,
+        languages: geo.languages,
+        acceptLanguage: geo.languages.map((lang, i) => (i === 0 ? lang : `${lang};q=${Math.max(0.1, 1 - i * 0.1).toFixed(1)}`)).join(','),
+        hardwareConcurrency,
+        deviceMemory: 8,
+        webglVendor: gpu.vendor,
+        webglRenderer: gpu.renderer,
+        dpr: opts.isMobile ? (os === 'ios' ? 3 : 2.625) : 1,
+        windowX: randInt(0, 120),
+        windowY: randInt(0, 80),
+    };
+};
+
+const coherenceScript = (p: IPersona) => {
+    const w: any = window;
+    const nav: any = navigator;
+
+    const defineGetter = (obj: any, prop: string, getter: () => any) => {
+        try {
+            Object.defineProperty(obj, prop, { get: getter, configurable: true });
+        } catch {
+            // ignore
+        }
+    };
+
+    defineGetter(nav, 'webdriver', () => false);
+    defineGetter(nav, 'platform', () => p.navigatorPlatform);
+    defineGetter(nav, 'language', () => p.locale);
+    defineGetter(nav, 'languages', () => p.languages);
+    defineGetter(nav, 'hardwareConcurrency', () => p.hardwareConcurrency);
+    defineGetter(nav, 'deviceMemory', () => p.deviceMemory);
+    defineGetter(nav, 'maxTouchPoints', () => p.maxTouchPoints);
+    defineGetter(w, 'devicePixelRatio', () => p.dpr);
+
+    try {
+        const screenProto = Object.getPrototypeOf(w.screen);
+        defineGetter(screenProto, 'width', () => p.screenWidth);
+        defineGetter(screenProto, 'height', () => p.screenHeight);
+        defineGetter(screenProto, 'availWidth', () => p.screenWidth);
+        defineGetter(screenProto, 'availHeight', () => (p.mobile ? p.screenHeight : p.screenHeight - 40));
+        defineGetter(screenProto, 'availLeft', () => 0);
+        defineGetter(screenProto, 'availTop', () => 0);
+        defineGetter(screenProto, 'colorDepth', () => 24);
+        defineGetter(screenProto, 'pixelDepth', () => 24);
+    } catch {
+        // ignore
+    }
+
+    const patchWebGL = (proto: any) => {
+        if (!proto || !proto.getParameter) return;
+        const originalGetParameter = proto.getParameter;
+        proto.getParameter = function (parameter: number) {
+            if (parameter === 37445) return p.webglVendor;
+            if (parameter === 37446) return p.webglRenderer;
+            return originalGetParameter.call(this, parameter);
+        };
+    };
+    patchWebGL(w.WebGLRenderingContext && w.WebGLRenderingContext.prototype);
+    patchWebGL(w.WebGL2RenderingContext && w.WebGL2RenderingContext.prototype);
+
+    if (p.mobile) {
+        defineGetter(w, 'innerWidth', () => p.screenWidth);
+        defineGetter(w, 'innerHeight', () => p.screenHeight);
+        defineGetter(w, 'outerWidth', () => p.screenWidth);
+        defineGetter(w, 'outerHeight', () => p.screenHeight);
+    }
+};
+
+export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string) => {
+    try {
+        await page.emulateTimezone(persona.timezone);
+    } catch (error) {
+        console.error(`Failed to emulate timezone ${persona.timezone}:`, error);
+    }
+
+    const client = await page.target().createCDPSession();
+    try {
+        await client.send('Emulation.setLocaleOverride', { locale: persona.locale });
+    } catch (error) {
+        console.error('Emulation.setLocaleOverride not supported:', error);
+    }
+
+    await page.setExtraHTTPHeaders({ 'Accept-Language': persona.acceptLanguage });
+
+    const fullVersion = browserVersion.replace(/^Chrome\//, '');
+    await page.setUserAgent(persona.userAgent, {
+        platform: persona.uaPlatform,
+        platformVersion: persona.platformVersion,
+        architecture: persona.architecture,
+        model: persona.model,
+        mobile: persona.mobile,
+        fullVersionList: [
+            { brand: 'Google Chrome', version: fullVersion },
+            { brand: 'Chromium', version: fullVersion },
+        ],
+    } as any);
+
+    await page.evaluateOnNewDocument(coherenceScript as any, persona);
+
+    try {
+        const { windowId } = await client.send('Browser.getWindowForTarget');
+        await client.send('Browser.setWindowBounds', {
+            windowId,
+            bounds: { left: persona.windowX, top: persona.windowY, width: persona.windowWidth, height: persona.windowHeight, windowState: 'normal' },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+
+        if (persona.mobile) {
+            await client.send('Emulation.setDeviceMetricsOverride', {
+                width: persona.screenWidth,
+                height: persona.screenHeight,
+                screenWidth: persona.screenWidth,
+                screenHeight: persona.screenHeight,
+                deviceScaleFactor: persona.dpr,
+                mobile: true,
+                screenOrientation: { type: 'portraitPrimary', angle: 0 },
+            });
+            await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        } else {
+            const inner = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+            await client.send('Emulation.setDeviceMetricsOverride', {
+                width: inner.width,
+                height: inner.height,
+                screenWidth: persona.screenWidth,
+                screenHeight: persona.screenHeight,
+                deviceScaleFactor: persona.dpr,
+                mobile: false,
+            });
+        }
+    } catch (error) {
+        console.error('Failed to apply window/screen metrics:', error);
+    } finally {
+        try { await client.detach(); } catch { /* ignore */ }
+    }
+};

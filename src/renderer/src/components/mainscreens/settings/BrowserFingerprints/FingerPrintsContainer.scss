@@ -1,0 +1,65 @@
+.fingerprints-container{
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+
+    .type-selector{
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 15%;
+        padding: 7px;
+        box-sizing: border-box;
+        // background: red;
+    }
+
+    .type-container{
+        justify-content: center;
+        gap: 10px;
+        display: flex;
+        background: #fff;
+        width: 400px;
+        padding: 10px;
+        box-sizing: border-box;
+        border-radius: 30px;
+        box-shadow: rgba(100, 100, 111, 0.2) 0px 7px 29px 0px;
+
+        .type{
+            text-align: center;
+            width: fit-content;
+            display: flex;
+            font-size: 13px;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+        }
+
+        .type.active{
+            svg{
+                color: var(--backup-main-theme);
+            }
+            span {
+                color: var(--backup-main-theme);
+                font-weight: 600;
+            }
+        }
+
+        .type:hover svg{
+           color: #000;
+        }
+        svg{
+            width: 30px;
+            height: 30px;
+            color: #000;
+            transition: color 0.2s ease-in;
+        }
+    }
+
+    .fingerprint-type-screen{
+        // background: rgb(99, 170, 99);
+        height: 85%;
+    }
+}
+
+ 

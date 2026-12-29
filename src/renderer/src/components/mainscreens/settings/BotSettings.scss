@@ -1,0 +1,46 @@
+.botSettingsControlsContainer {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 10px;
+    gap: 10px;
+}
+
+.botSettingsControlsContainer .sectionHeading {
+    font-size: 20px;
+    font-weight: 500;
+}
+
+.botSettingsControlsContainer > fieldset{
+    legend {
+        font-size: 16px;
+        font-weight: 500;
+    }
+    border: solid 3px var(--backup-main-theme);
+    padding: 10px;
+    border-radius: 10px;
+}
+
+.botSettingsControlsContainer .controlsSection {
+    display: flex;
+    gap: 10px;
+    // flex: 1;
+    flex-wrap: wrap;
+
+}
+
+.controlsSection .MuiFormLabel-root.Mui-focused {
+    color: var(--backup-main-theme);
+}
+
+/* .controlsSection .MuiOutlinedInput-root fieldset {
+    border-color: rgb(54, 29, 55);
+} */
+
+.controlsSection .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
+    border-color: var(--backup-main-theme);
+}
+
+.switches{
+    background-color: red
+}
