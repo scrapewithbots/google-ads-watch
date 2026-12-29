@@ -337,6 +337,33 @@ const coherenceScript = (p: IPersona) => {
     }
 };
 
+export const resetAdCookies = async (page: Page, level: 'light' | 'full' = 'light') => {
+    const lightNames = new Set(['Conversion', 'IDE', 'ANID', 'DSID', 'test_cookie', '1P_JAR', '_gcl_au', '_gcl_aw', '_gcl_dc', '_gcl_gb', '__gads', '__gpi']);
+    const fullNames = new Set([...lightNames, 'NID', 'SNID', '__Secure-STRP', '__Secure-3PSID', '__Secure-3PAPISID', '__Secure-3PSIDTS']);
+    const names = level === 'full' ? fullNames : lightNames;
+    const adDomains = /(^|\.)(doubleclick\.net|googleadservices\.com|googlesyndication\.com|google-analytics\.com|googletagmanager\.com)$/i;
+    const client = await page.target().createCDPSession();
+    try {
+        const { cookies } = await client.send('Network.getAllCookies');
+        let deleted = 0;
+        for (const c of cookies as any[]) {
+            const domain = String(c.domain || '').replace(/^\./, '');
+            const isAdDomain = adDomains.test(domain);
+            const isGoogleCookie = /(^|\.)google\.com$/i.test(domain) && names.has(c.name);
+            if (!isAdDomain && !isGoogleCookie) continue;
+            try {
+                await client.send('Network.deleteCookies', { name: c.name, domain: c.domain, path: c.path });
+                deleted++;
+            } catch (error) {
+                console.error(`Failed to delete cookie ${c.name}@${c.domain}:`, error);
+            }
+        }
+        return deleted;
+    } finally {
+        try { await client.detach(); } catch { /* ignore */ }
+    }
+};
+
 export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string) => {
     const nativeTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const nativeLocale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';

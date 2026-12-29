@@ -16,7 +16,7 @@ import { initiateConfigurations } from './Settings';
 import AdsWorkFlow from './AdsWorkflow';
 import { BotWorkFlow } from './BotWorkFlow';
 import { IProxy, IConfig } from './types';
-import { buildSessionProxy, lookupProxyGeo, pickPersona, resolveGeo } from './stealth';
+import { buildSessionProxy, lookupProxyGeo, pickPersona, resetAdCookies, resolveGeo } from './stealth';
 import { GAB_Logger } from '../logger/logs';
 import { Delay } from './delay';
 import { GAB_Communicator } from '../communicator/communicator';
@@ -203,6 +203,7 @@ export class GoogleAdwordBot {
     this.logger.info(`Google URL: ${GOOGLE_URL}`);
     const persistentProfile = (BOT_SETTINGS as any).persistentProfile !== false;
     if (!persistentProfile) await this.cleanDirectory();
+    const resetAdCookieLevel = String((BOT_SETTINGS as any).resetAdCookies || process.env.GAB_RESET_AD_COOKIES || "").toLowerCase();
     const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
     let activeProxy: IProxy | null = null;
     let blockRetries = 0;
@@ -612,6 +613,14 @@ export class GoogleAdwordBot {
         }
 
         this.logger.info(`Round ${i} Completed.`);
+        if ((resetAdCookieLevel === "light" || resetAdCookieLevel === "full") && persistentProfile) {
+          try {
+            const deletedCount = await resetAdCookies(page, resetAdCookieLevel as any);
+            this.logger.info(`Reset ad cookies (${resetAdCookieLevel}): deleted ${deletedCount} cookie(s).`);
+          } catch (error) {
+            this.logger.warn(`Failed to reset ad cookies: ${(error as Error).message}`);
+          }
+        }
         this.logger.info('Closing Browser.')
 
         await b.browser.close();
