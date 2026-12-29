@@ -267,6 +267,11 @@ export class GoogleAdwordBot {
         if (proxyGeo) {
           this.logger.info(`Proxy exit: ${proxyGeo.query} (${proxyGeo.countryCode || proxyGeo.country || "?"}) tz=${proxyGeo.timezone || "?"} isp=${proxyGeo.isp || "?"}`);
         }
+        const expectedCountryMatch = (PROXY.username || "").match(/__cr\.([a-zA-Z]{2})/);
+        const expectedCountry = expectedCountryMatch ? expectedCountryMatch[1].toUpperCase() : "";
+        if (proxyMode === "Proxy" && proxyGeo?.countryCode && expectedCountry && proxyGeo.countryCode.toUpperCase() !== expectedCountry) {
+          throw new Error(`Proxy exit country mismatch: expected ${expectedCountry} got ${proxyGeo.countryCode}`);
+        }
         const geo = resolveGeo(personaProxy, BOT_SETTINGS, proxyGeo);
         b.browser = await this.createBrowser(proxyMode, PROXY, geo.locale);
 
@@ -630,7 +635,7 @@ export class GoogleAdwordBot {
       } catch (error) {
         const err = error as Error;
         const errMsg = err.message || "";
-        const isRetryable = /blocked by google|blocked with error code|blocked without error code|unusual traffic|\/sorry|not a robot|timeout|waiting failed|failed to search on google|failed to navigate to google|err_|net::/i.test(errMsg);
+        const isRetryable = /blocked by google|blocked with error code|blocked without error code|unusual traffic|\/sorry|not a robot|country mismatch|timeout|waiting failed|failed to search on google|failed to navigate to google|err_|net::/i.test(errMsg);
         if (isRetryable && proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && this.isStopped === false) {
           blockRetries++;
           this.logger.warn(`Google blocked exit IP. Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
