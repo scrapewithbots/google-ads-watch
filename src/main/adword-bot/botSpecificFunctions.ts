@@ -17,11 +17,11 @@ const handleRecaptcha = async (page: Page) => {
             return;
         }
 
-        const recaptcha_exists = await page.findRecaptchas()
+        const recaptcha_exists = await (page as any).findRecaptchas()
 
         if (recaptcha_exists.captchas.length > 0) {
             logger.warn("Recaptcha Detected! Solving...");
-            const { solved, error } = await page.solveRecaptchas()
+            const { solved, error } = await (page as any).solveRecaptchas()
             //console.log({ captchas, filtered, solutions, solved, error })
             if (error) {
                 throw new Error(error.error);

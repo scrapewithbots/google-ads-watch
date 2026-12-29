@@ -80,17 +80,19 @@ export class BotWorkFlow {
     public async applyPersona(persona: IPersona, browserVersion: string) {
         this.logger.info("Applying Browser Persona...");
         await applyStealthPersona(this.page, persona, browserVersion);
-        this.logger.info(`Selected User Agent (${persona.os}): ${persona.userAgent}`);
-        this.logger.info(`Timezone: ${persona.timezone} | Locale: ${persona.locale} | Screen: ${persona.screenWidth}x${persona.screenHeight} | Window: ${persona.windowWidth}x${persona.windowHeight}`);
+        const nativeUa = await this.page.evaluate(() => navigator.userAgent).catch(() => persona.userAgent);
+        const nativeScreen = await this.page.evaluate(() => `${window.screen.width}x${window.screen.height}`).catch(() => `${persona.screenWidth}x${persona.screenHeight}`);
+        this.logger.info(`User Agent: ${nativeUa}`);
+        this.logger.info(`Timezone: ${persona.timezone} | Locale: ${persona.locale} | Screen: ${nativeScreen} | Window: ${persona.windowWidth}x${persona.windowHeight}`);
         this.comm.sendToBotMainWindow({
             type: "STATISTICS",
-            payload: { statType: "USER_AGENT", statValue: persona.userAgent }
+            payload: { statType: "USER_AGENT", statValue: nativeUa }
         });
         this.comm.sendToBotMainWindow({
             type: "STATISTICS",
-            payload: { statType: "SCREEN_RESOLUTION", statValue: `${persona.screenWidth}x${persona.screenHeight}` }
+            payload: { statType: "SCREEN_RESOLUTION", statValue: nativeScreen }
         });
-        return persona.userAgent;
+        return nativeUa;
     }
 
     public async setUserAgent(MOBILE_UAs: string[], DESKTOP_UAs: string[], IS_MOBILE: boolean) {

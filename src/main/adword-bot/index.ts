@@ -1,11 +1,12 @@
 import { Browser, Page } from 'puppeteer';
-import puppeteer from 'puppeteer-extra';
-import RecaptchaPlugin from 'puppeteer-extra-plugin-recaptcha';
-import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+import puppeteer from 'puppeteer';
 import log from 'electron-log';
 import * as fse from 'fs-extra';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
+import { spawn, ChildProcess } from 'child_process';
+import * as net from 'net';
+import * as http from 'http';
 
 import { randomNum, centerAndBorder, waitAndThrowErrorIfTimedOut, evaluateWrapper, sleep } from './util';
 
@@ -23,19 +24,37 @@ import ClickStats from '../database/models/clickstats.model';
 import { app } from 'electron';
 import { getDiskSpace } from '../helpers/helpers';
 
-const enablePlugins = async (_2CAPTCHA_API_KEY: string) => {
-  puppeteer.use(
-    RecaptchaPlugin({
-      provider: {
-        id: '2captcha',
-        token: _2CAPTCHA_API_KEY
-      },
-      visualFeedback: false
-    })
-  )
-}
+const getFreePort = (): Promise<number> => new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.unref();
+  srv.on('error', reject);
+  srv.listen(0, '127.0.0.1', () => {
+    const addr = srv.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    srv.close(() => resolve(port));
+  });
+});
 
-puppeteer.use(StealthPlugin());
+const waitForCdp = (port: number, timeoutMs = 20000): Promise<void> => new Promise((resolve, reject) => {
+  const start = Date.now();
+  const attempt = () => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/json/version', timeout: 1000 }, (res) => {
+      res.resume();
+      if (res.statusCode === 200) resolve();
+      else retry();
+    });
+    req.on('timeout', () => { req.destroy(); retry(); });
+    req.on('error', () => retry());
+  };
+  const retry = () => {
+    if (Date.now() - start > timeoutMs) {
+      reject(new Error('Timed out waiting for Chrome DevTools endpoint'));
+    } else {
+      setTimeout(attempt, 300);
+    }
+  };
+  attempt();
+});
 
 export class GoogleAdwordBot {
 
@@ -46,19 +65,12 @@ export class GoogleAdwordBot {
 
   private createBrowser = async (PROXY_MODE: "HMA" | "Proxy" | "None", PROXY: IProxy, locale = "en-US"): Promise<Browser> => {
 
-    let browser = {} as Browser;
-    //this.logger.info("Proxy Mode: " + PROXY_MODE);
-
     const args: string[] = [
       "--window-position=100,60",
       "--window-size=1280,800",
-      '--disable-blink-features=AutomationControlled',
-      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-      '--webrtc-ip-handling-policy=disable_non_proxied_udp',
-      '--disable-quic',
       `--lang=${locale}`,
-      '--no-first-run',
-      '--no-default-browser-check',
+      "--no-first-run",
+      "--no-default-browser-check",
     ]
 
     if (PROXY_MODE === "Proxy") {
@@ -68,16 +80,18 @@ export class GoogleAdwordBot {
         payload: { statType: "PROXY", statValue: proxyString }
       });
       args.push(`--proxy-server=${proxyString}`);
+      args.push('--force-webrtc-ip-handling-policy=disable_non_proxied_udp');
+      args.push('--webrtc-ip-handling-policy=disable_non_proxied_udp');
+      args.push('--disable-quic');
       this.logger.info(`Using proxy: ${proxyString}`);
     }
 
     await this.updateDiskSpace();
 
+    let child: ChildProcess | null = null;
     try {
       this.logger.info("Creating Browser...");
-      //this.logger.info("Original Chrome Path: ", puppeteer.executablePath());
 
-      //const chromePath = app.isPackaged ? app.getPath("appData") + "/" + app.getName() + "/chrome-win64/chrome.exe" : undefined;
       let chromePath = app.getPath("exe")
         .replace("google-adword-bot.exe", "")
         + "resources/app.asar.unpacked/resources/chrome-win64/chrome.exe";
@@ -87,20 +101,34 @@ export class GoogleAdwordBot {
         this.logger.info("Chrome Path for development: ", chromePath);
       }
 
-      browser = await puppeteer.launch({
-        headless: false,
+      const port = await getFreePort();
+      const launchArgs = [
+        `--remote-debugging-port=${port}`,
+        `--user-data-dir=${this.PROFILE_DIR_PATH}`,
+        ...args,
+      ];
+
+      child = spawn(chromePath, launchArgs, { stdio: 'ignore', windowsHide: false });
+      child.on('error', (err) => log.error('Chrome spawn error:', err));
+
+      await waitForCdp(port);
+      const browser = await puppeteer.connect({
+        browserURL: `http://127.0.0.1:${port}`,
         defaultViewport: null,
-        userDataDir: this.PROFILE_DIR_PATH,
-        browser: 'chrome',
-        executablePath: chromePath,
-        ignoreDefaultArgs: ['--enable-automation'],
-        // executablePath: app.isPackaged ? puppeteer.executablePath().replace('app.asar', 'app.asar.unpacked') : undefined,
-        //executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        args,
       });
+
+      const originalClose = browser.close.bind(browser);
+      browser.close = async () => {
+        try {
+          await Promise.race([originalClose(), new Promise((resolve) => setTimeout(resolve, 4000))]);
+        } catch { /* ignore */ }
+        try { if (child && !child.killed) child.kill(); } catch { /* ignore */ }
+      };
+
       return browser;
     }
     catch (err) {
+      try { if (child && !child.killed) child.kill(); } catch { /* ignore */ }
       log.error(err);
       const error = err as Error;
       throw new Error(`Browser Creation Failed! \nReason: ${error.message}`);
@@ -115,23 +143,7 @@ export class GoogleAdwordBot {
       const config = await initiateConfigurations();
       this.logger.info("Configs Retrieved.");
 
-      this.logger.info("Enabling plugins...");
-      const providedKey = (config._2CAPTCHA_API_KEY || "").trim();
-      if (config.BOT_SETTINGS._2captchaBuiltIn) {
-        const builtInKey = (process.env.GAB_2CAPTCHA_KEY || (config.BOT_SETTINGS as any).builtin2captchaKey || providedKey || "").trim();
-        if (builtInKey) {
-          this.logger.info("Using Built-in recaptcha solver.");
-          await enablePlugins(builtInKey);
-        } else {
-          this.logger.warn("Built-in recaptcha solver enabled but no key provided. Captcha plugin disabled.");
-        }
-      } else if (providedKey) {
-        this.logger.info("Using user provided 2captcha.com recaptcha solver.");
-        await enablePlugins(providedKey);
-      } else {
-        this.logger.warn("No 2captcha key provided. Captcha plugin disabled.");
-      }
-      this.logger.info("Plugins Enabled.");
+      this.logger.info("Native browser mode active. External captcha solver plugins are disabled.");
 
       return config;
     }
@@ -232,6 +244,7 @@ export class GoogleAdwordBot {
           activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}s${Math.floor(Math.random() * 100000)}`);
         }
         const PROXY = activeProxy;
+        const personaProxy = proxyMode === "Proxy" ? PROXY : undefined;
         if (proxyMode === "Proxy") {
           currentRoundStats.proxy = `${PROXY.type}://${PROXY.host}:${PROXY.port}`;
           this.logger.warn("Using proxy mode.")
@@ -253,7 +266,7 @@ export class GoogleAdwordBot {
         if (proxyGeo) {
           this.logger.info(`Proxy exit: ${proxyGeo.query} (${proxyGeo.countryCode || proxyGeo.country || "?"}) tz=${proxyGeo.timezone || "?"} isp=${proxyGeo.isp || "?"}`);
         }
-        const geo = resolveGeo(PROXY, BOT_SETTINGS, proxyGeo);
+        const geo = resolveGeo(personaProxy, BOT_SETTINGS, proxyGeo);
         b.browser = await this.createBrowser(proxyMode, PROXY, geo.locale);
 
         this.logger.info("Created Browser...");
@@ -336,7 +349,7 @@ export class GoogleAdwordBot {
             desktopUAs: DESKTOP_UAs,
             screenResolutions: SCREEN_RESOLUTIONS,
             isMobile: IS_MOBILE,
-            proxy: PROXY,
+            proxy: personaProxy,
             proxyGeo,
             botSettings: BOT_SETTINGS,
             browserVersion,

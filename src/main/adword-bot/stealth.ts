@@ -338,68 +338,68 @@ const coherenceScript = (p: IPersona) => {
 };
 
 export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string) => {
-    try {
-        await page.emulateTimezone(persona.timezone);
-    } catch (error) {
-        console.error(`Failed to emulate timezone ${persona.timezone}:`, error);
+    const nativeTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const nativeLocale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
+
+    if (persona.timezone && persona.timezone !== nativeTz) {
+        try {
+            await page.emulateTimezone(persona.timezone);
+        } catch (error) {
+            console.error(`Failed to emulate timezone ${persona.timezone}:`, error);
+        }
     }
 
     const client = await page.target().createCDPSession();
     try {
-        await client.send('Emulation.setLocaleOverride', { locale: persona.locale });
-    } catch (error) {
-        console.error('Emulation.setLocaleOverride not supported:', error);
-    }
-
-    await page.setExtraHTTPHeaders({ 'Accept-Language': persona.acceptLanguage });
-
-    const fullVersion = browserVersion.replace(/^Chrome\//, '');
-    await page.setUserAgent(persona.userAgent, {
-        platform: persona.uaPlatform,
-        platformVersion: persona.platformVersion,
-        architecture: persona.architecture,
-        model: persona.model,
-        mobile: persona.mobile,
-        fullVersionList: [
-            { brand: 'Google Chrome', version: fullVersion },
-            { brand: 'Chromium', version: fullVersion },
-        ],
-    } as any);
-
-    await page.evaluateOnNewDocument(coherenceScript as any, persona);
-
-    try {
-        const { windowId } = await client.send('Browser.getWindowForTarget');
-        await client.send('Browser.setWindowBounds', {
-            windowId,
-            bounds: { left: persona.windowX, top: persona.windowY, width: persona.windowWidth, height: persona.windowHeight, windowState: 'normal' },
-        });
-        await new Promise((resolve) => setTimeout(resolve, 400));
-
-        if (persona.mobile) {
-            await client.send('Emulation.setDeviceMetricsOverride', {
-                width: persona.screenWidth,
-                height: persona.screenHeight,
-                screenWidth: persona.screenWidth,
-                screenHeight: persona.screenHeight,
-                deviceScaleFactor: persona.dpr,
-                mobile: true,
-                screenOrientation: { type: 'portraitPrimary', angle: 0 },
-            });
-            await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-        } else {
-            const inner = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-            await client.send('Emulation.setDeviceMetricsOverride', {
-                width: inner.width,
-                height: inner.height,
-                screenWidth: persona.screenWidth,
-                screenHeight: persona.screenHeight,
-                deviceScaleFactor: persona.dpr,
-                mobile: false,
-            });
+        if (persona.locale && persona.locale !== nativeLocale) {
+            try {
+                await client.send('Emulation.setLocaleOverride', { locale: persona.locale });
+            } catch (error) {
+                console.error('Emulation.setLocaleOverride not supported:', error);
+            }
+            await page.setExtraHTTPHeaders({ 'Accept-Language': persona.acceptLanguage });
         }
-    } catch (error) {
-        console.error('Failed to apply window/screen metrics:', error);
+
+        const spoofFingerprint = process.env.GAB_SPOOF_FINGERPRINT === "1" || persona.mobile;
+        if (spoofFingerprint) {
+            const fullVersion = browserVersion.replace(/^Chrome\//, '');
+            await page.setUserAgent(persona.userAgent, {
+                platform: persona.uaPlatform,
+                platformVersion: persona.platformVersion,
+                architecture: persona.architecture,
+                model: persona.model,
+                mobile: persona.mobile,
+                fullVersionList: [
+                    { brand: 'Google Chrome', version: fullVersion },
+                    { brand: 'Chromium', version: fullVersion },
+                ],
+            } as any);
+            await page.evaluateOnNewDocument(coherenceScript as any, persona);
+        }
+
+        try {
+            const { windowId } = await client.send('Browser.getWindowForTarget');
+            await client.send('Browser.setWindowBounds', {
+                windowId,
+                bounds: { left: persona.windowX, top: persona.windowY, width: persona.windowWidth, height: persona.windowHeight, windowState: 'normal' },
+            });
+            await new Promise((resolve) => setTimeout(resolve, 300));
+
+            if (persona.mobile) {
+                await client.send('Emulation.setDeviceMetricsOverride', {
+                    width: persona.screenWidth,
+                    height: persona.screenHeight,
+                    screenWidth: persona.screenWidth,
+                    screenHeight: persona.screenHeight,
+                    deviceScaleFactor: persona.dpr,
+                    mobile: true,
+                    screenOrientation: { type: 'portraitPrimary', angle: 0 },
+                });
+                await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+            }
+        } catch (error) {
+            console.error('Failed to apply window metrics:', error);
+        }
     } finally {
         try { await client.detach(); } catch { /* ignore */ }
     }

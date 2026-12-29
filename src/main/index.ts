@@ -84,11 +84,19 @@ class MainApp {
         try {
           log.log("Sending Window Loaded Request.")
           for (let attempt = 0; attempt < 20; attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-            if (!this.mainWindow || this.mainWindow.isDestroyed()) break;
-            this.mainWindow.webContents.send('WINDOW_LOADED');
+            setTimeout(() => {
+              if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+                this.mainWindow.webContents.send('WINDOW_LOADED');
+              }
+            }, attempt * 1000);
           }
           log.log("Window Loaded Request Sent!")
+          if (process.env.GAB_AUTO_START === "1") {
+            setTimeout(() => {
+              this.logger.info("GAB_AUTO_START enabled: starting bot automatically.");
+              this.botEventHandler?.("START").catch((err) => log.error(err));
+            }, 6000);
+          }
         } catch (error) {
           log.error("Error sending window loaded request: " + error)
           const err = error as Error;
@@ -335,11 +343,13 @@ class MainApp {
     });
   }
 
+  private botEventHandler: ((name: TBotServerEvents) => Promise<void>) | null = null;
+
   listenBotEvents(_: BrowserWindow) {
 
     const gab = new GoogleAdwordBot()
 
-    ipcMain.on("BOT", async (_, name: TBotServerEvents) => {
+    const handleBotEvent = async (name: TBotServerEvents) => {
 
       // this.logger.info("BOT REQUEST: ", name);
 
@@ -418,6 +428,11 @@ class MainApp {
 
       }
 
+    };
+
+    this.botEventHandler = handleBotEvent;
+    ipcMain.on("BOT", async (_, name: TBotServerEvents) => {
+      await handleBotEvent(name);
     });
 
   }
