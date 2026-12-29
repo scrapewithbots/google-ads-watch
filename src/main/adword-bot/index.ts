@@ -621,7 +621,7 @@ export class GoogleAdwordBot {
       } catch (error) {
         const err = error as Error;
         const errMsg = err.message || "";
-        const isRetryable = /blocked by google|unusual traffic|\/sorry|not a robot|timeout|waiting failed|failed to search on google|failed to navigate to google|err_|net::/i.test(errMsg);
+        const isRetryable = /blocked by google|blocked with error code|blocked without error code|unusual traffic|\/sorry|not a robot|timeout|waiting failed|failed to search on google|failed to navigate to google|err_|net::/i.test(errMsg);
         if (isRetryable && proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && this.isStopped === false) {
           blockRetries++;
           this.logger.warn(`Google blocked exit IP. Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
