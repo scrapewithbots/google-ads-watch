@@ -337,10 +337,11 @@ const coherenceScript = (p: IPersona) => {
     }
 };
 
-export const resetAdCookies = async (page: Page, level: 'light' | 'full' = 'light') => {
+export const resetAdCookies = async (page: Page, level: 'nid' | 'light' | 'full' = 'nid') => {
+    const nidNames = new Set(['NID', '__Secure-ENID']);
     const lightNames = new Set(['Conversion', 'IDE', 'ANID', 'DSID', 'test_cookie', '1P_JAR', '_gcl_au', '_gcl_aw', '_gcl_dc', '_gcl_gb', '__gads', '__gpi']);
     const fullNames = new Set([...lightNames, 'NID', 'SNID', '__Secure-STRP', '__Secure-3PSID', '__Secure-3PAPISID', '__Secure-3PSIDTS']);
-    const names = level === 'full' ? fullNames : lightNames;
+    const names = level === 'full' ? fullNames : level === 'nid' ? nidNames : lightNames;
     const adDomains = /(^|\.)(doubleclick\.net|googleadservices\.com|googlesyndication\.com|google-analytics\.com|googletagmanager\.com)$/i;
     const client = await page.target().createCDPSession();
     try {
@@ -348,9 +349,14 @@ export const resetAdCookies = async (page: Page, level: 'light' | 'full' = 'ligh
         let deleted = 0;
         for (const c of cookies as any[]) {
             const domain = String(c.domain || '').replace(/^\./, '');
-            const isAdDomain = adDomains.test(domain);
-            const isGoogleCookie = /(^|\.)google\.com$/i.test(domain) && names.has(c.name);
-            if (!isAdDomain && !isGoogleCookie) continue;
+            const isGoogleDomain = /(^|\.)google\.com$/i.test(domain);
+            let shouldDelete: boolean;
+            if (level === 'nid') {
+                shouldDelete = isGoogleDomain && nidNames.has(c.name);
+            } else {
+                shouldDelete = adDomains.test(domain) || (isGoogleDomain && names.has(c.name));
+            }
+            if (!shouldDelete) continue;
             try {
                 await client.send('Network.deleteCookies', { name: c.name, domain: c.domain, path: c.path });
                 deleted++;

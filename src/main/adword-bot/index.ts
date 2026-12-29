@@ -613,7 +613,7 @@ export class GoogleAdwordBot {
         }
 
         this.logger.info(`Round ${i} Completed.`);
-        if ((resetAdCookieLevel === "light" || resetAdCookieLevel === "full") && persistentProfile) {
+        if ((resetAdCookieLevel === "nid" || resetAdCookieLevel === "light" || resetAdCookieLevel === "full") && persistentProfile) {
           try {
             const deletedCount = await resetAdCookies(page, resetAdCookieLevel as any);
             this.logger.info(`Reset ad cookies (${resetAdCookieLevel}): deleted ${deletedCount} cookie(s).`);
