@@ -175,7 +175,7 @@ export class BotWorkFlow {
     }
     public async navigateToGoogleSearchPage(GOOGLE_URL: string) {
         this.logger.info(`Reaching: ${GOOGLE_URL}`);
-        await this.page.goto(`https://${GOOGLE_URL}`, { waitUntil: 'networkidle2', timeout: 180 * 1000 });
+        await this.page.goto(`https://${GOOGLE_URL}`, { waitUntil: 'domcontentloaded', timeout: 45 * 1000 });
     }
 
     public async searchGoogle(KEYWORD: string) {

@@ -393,34 +393,48 @@ export class GoogleAdwordBot {
         //   throw new Error(`Failed to navigate to browser detection pages: \nReason: ${err.message}`);
         // }
 
-        try {
-          await bot.navigateToGoogleSearchPage(GOOGLE_URL);
-        } catch (error) {
-          log.error(error);
-          const err = error as Error;
-          throw new Error(`Failed to navigate to Google search page: \nReason: ${err.message}`);
-        }
+        const isRetryAttempt = blockRetries > 0;
+        if (isRetryAttempt) {
+          try {
+            this.logger.info(`Retry attempt ${blockRetries}: navigating directly to Google search...`);
+            await page.goto(`https://${GOOGLE_URL}/search?q=${encodeURIComponent(KEYWORD)}&hl=en`, { waitUntil: 'domcontentloaded', timeout: 45 * 1000 });
+            await sleep(1200 + Math.random() * 1500);
+            await page.waitForSelector('body', { timeout: 20000 }).catch(() => { /* ignore */ });
+          } catch (error) {
+            log.error(error);
+            const err = error as Error;
+            throw new Error(`Failed to search on Google: \nReason: ${err.message}`);
+          }
+        } else {
+          try {
+            await bot.navigateToGoogleSearchPage(GOOGLE_URL);
+          } catch (error) {
+            log.error(error);
+            const err = error as Error;
+            throw new Error(`Failed to navigate to Google search page: \nReason: ${err.message}`);
+          }
 
-        //await page.goto("https://2captcha.com/demo/recaptcha-v2")
+          //await page.goto("https://2captcha.com/demo/recaptcha-v2")
 
-        this.logger.warn("Checking Captchas and Modals.");
-        await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
-        await sleep(500 + Math.random() * 900);
-        await handleModal(page);
-        await sleep(400 + Math.random() * 700);
-        await handleConsentForm(page);
-        await sleep(400 + Math.random() * 700);
-        await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
-        await sleep(400 + Math.random() * 700);
-        await handleLocationModal(page);
-        await sleep(400 + Math.random() * 800);
+          this.logger.warn("Checking Captchas and Modals.");
+          await Promise.race([waitAndThrowErrorIfTimedOut(300, "Recaptcha timed out"), handleRecaptcha(page)]);
+          await sleep(500 + Math.random() * 900);
+          await handleModal(page);
+          await sleep(400 + Math.random() * 700);
+          await handleConsentForm(page);
+          await sleep(400 + Math.random() * 700);
+          await handleConvertToEnglish(page, IS_CONVERT_TO_ENGLISH);
+          await sleep(400 + Math.random() * 700);
+          await handleLocationModal(page);
+          await sleep(400 + Math.random() * 800);
 
-        try {
-          await bot.searchGoogle(KEYWORD);
-        } catch (error) {
-          log.error(error);
-          const err = error as Error;
-          throw new Error(`Failed to search on Google: \nReason: ${err.message}`);
+          try {
+            await bot.searchGoogle(KEYWORD);
+          } catch (error) {
+            log.error(error);
+            const err = error as Error;
+            throw new Error(`Failed to search on Google: \nReason: ${err.message}`);
+          }
         }
 
         try {
