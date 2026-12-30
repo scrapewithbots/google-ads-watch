@@ -207,6 +207,21 @@ export class GoogleAdwordBot {
     const solveCaptchaWithWhisper = (BOT_SETTINGS as any).solveCaptchaWithWhisper === true || process.env.GAB_WHISPER_CAPTCHA === "1";
     const cooldownMin = Number((BOT_SETTINGS as any).cooldownMinSeconds ?? 0);
     const cooldownMax = Number((BOT_SETTINGS as any).cooldownMaxSeconds ?? 0);
+
+    if (proxyMode === "Proxy") {
+      let preflightOk = false;
+      for (const proxy of PROXIES) {
+        const geo = await lookupProxyGeo(proxy);
+        if (geo && geo.query) {
+          preflightOk = true;
+          this.logger.info(`Proxy preflight OK: ${geo.query} (${geo.countryCode || "?"}) ${geo.timezone || ""}`);
+          break;
+        }
+      }
+      if (!preflightOk) {
+        throw new Error("Proxy is empty, unreachable, or out of traffic. Please add or refill your proxies in the Proxies screen before starting.");
+      }
+    }
     const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
     let activeProxy: IProxy | null = null;
     let blockRetries = 0;

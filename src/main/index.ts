@@ -376,10 +376,21 @@ class MainApp {
           catch (error) {
             const err = error as Error;
             this.logger.error(err.message);
+            if (/proxy/i.test(err.message)) {
+              dialog.showErrorBox("Proxy Problem", err.message);
+            }
           }
           gab.isStopped = false;
           if (config) {
-            await gab.runBot({ config }, this.b);
+            try {
+              await gab.runBot({ config }, this.b);
+            } catch (error) {
+              const err = error as Error;
+              this.logger.error(err.message);
+              if (/proxy/i.test(err.message)) {
+                dialog.showErrorBox("Proxy Problem", err.message);
+              }
+            }
           }
           this.b.browser = null;
           this.comm.sendToBothWindows({
