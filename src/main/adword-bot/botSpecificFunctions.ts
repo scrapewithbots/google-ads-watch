@@ -135,7 +135,26 @@ const handleConsentForm = async (page: Page) => {
                 page.waitForNavigation({ waitUntil: "load" })
             ]);
             logger.info("Consent Form Closed!");
-        } else logger.info("No Consent Form Detected!");
+            return;
+        }
+        // Newer Google consent dialog ("Before you continue to Google") with Accept all / Reject all buttons
+        const consentBtnHandle = await page.evaluateHandle(() => {
+            const buttons = Array.from(document.querySelectorAll('button, a[role="button"]'));
+            const match = buttons.find((b) => /accept all|reject all|i agree/i.test(((b as HTMLElement).innerText || '').trim()));
+            return match || null;
+        }).catch(() => null);
+        const consentEl = consentBtnHandle ? consentBtnHandle.asElement() : null;
+        if (consentEl) {
+            logger.info("New consent dialog detected! Clicking consent button...");
+            await Promise.all([
+                consentEl.click().catch(() => { /* ignore */ }),
+                page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => { /* ignore */ }),
+            ]);
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            logger.info("New consent dialog handled.");
+        } else {
+            logger.info("No Consent Form Detected!");
+        }
     } catch (error: unknown) {
         const logger = GAB_Logger.getInstance()
         const err = error as Error;
@@ -234,6 +253,13 @@ const checkIfGoogleSERPpageBlocked = async (page: Page, solveCaptcha = false) =>
         }
         await delay.wait(1);
         throw new Error(`Blocked by Google /sorry page. Content: ${bodyText.slice(0, 500)}`);
+    }
+
+    const signInWallText = await evaluateWrapper(page, `() => document.body ? document.body.textContent : ""`, "").catch(() => "") as string;
+    if (/sign in to continue|verify you.?re a human|see more results/i.test(signInWallText || "")) {
+        const logger = GAB_Logger.getInstance()
+        logger.warn("Google sign-in wall detected (requires Google sign-in to continue).");
+        throw new Error(`Blocked by Google sign-in wall: ${(signInWallText || "").slice(0, 300)}`);
     }
 
     const modernBlockText = await evaluateWrapper(page, `() => document.body ? document.body.textContent : ""`, "").catch(() => "") as string;
