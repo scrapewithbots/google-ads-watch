@@ -1,5 +1,7 @@
 import { Page } from 'puppeteer';
 import * as http from 'http';
+import { FingerprintGenerator } from 'fingerprint-generator';
+import { FingerprintInjector } from 'fingerprint-injector';
 import { IProxy, IBotSettings } from './types';
 
 export interface IProxyGeo {
@@ -370,7 +372,75 @@ export const resetAdCookies = async (page: Page, level: 'nid' | 'light' | 'full'
     }
 };
 
-export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string) => {
+const buildInjectedFingerprint = (persona: IPersona, browserVersion: string) => {
+    const fullVersion = browserVersion.replace(/^Chrome\//, '');
+    const major = (fullVersion.match(/(\d+)/) || ['0', '0'])[1];
+    const generator = new FingerprintGenerator({ browsers: ['chrome'], operatingSystems: ['windows'], devices: ['desktop'] } as any);
+    const fp = generator.getFingerprint();
+    const nav: any = fp.fingerprint.navigator;
+    const ua = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+    nav.userAgent = ua;
+    nav.appVersion = ua.replace(/^Mozilla\//, '');
+    nav.platform = 'Win32';
+    nav.language = persona.locale;
+    nav.languages = persona.languages;
+    nav.hardwareConcurrency = persona.hardwareConcurrency;
+    nav.deviceMemory = persona.deviceMemory;
+    nav.maxTouchPoints = 0;
+    nav.webdriver = false;
+    nav.userAgentData = {
+        brands: [
+            { brand: 'Not:A-Brand', version: '99' },
+            { brand: 'Chromium', version: major },
+            { brand: 'Google Chrome', version: major },
+        ],
+        mobile: false,
+        platform: 'Windows',
+        architecture: 'x86',
+        bitness: '64',
+        model: '',
+        platformVersion: '15.0.0',
+        uaFullVersion: fullVersion,
+        fullVersionList: [
+            { brand: 'Not:A-Brand', version: '99.0.0.0' },
+            { brand: 'Chromium', version: fullVersion },
+            { brand: 'Google Chrome', version: fullVersion },
+        ],
+        wow64: false,
+    };
+    const w = persona.screenWidth;
+    const h = persona.screenHeight;
+    fp.fingerprint.screen = {
+        availTop: 0,
+        availLeft: 0,
+        pageXOffset: 0,
+        pageYOffset: 0,
+        screenX: 0,
+        hasHDR: false,
+        width: w,
+        height: h,
+        availWidth: w,
+        availHeight: h - 40,
+        clientWidth: w,
+        clientHeight: h - 128,
+        innerWidth: w,
+        innerHeight: h - 128,
+        outerWidth: w,
+        outerHeight: h - 40,
+        colorDepth: 24,
+        pixelDepth: 24,
+        devicePixelRatio: 1,
+    };
+    (fp.fingerprint as any).videoCard = { vendor: persona.webglVendor, renderer: persona.webglRenderer };
+    fp.headers['user-agent'] = ua;
+    fp.headers['sec-ch-ua'] = `"Not:A-Brand";v="99", "Chromium";v="${major}", "Google Chrome";v="${major}"`;
+    fp.headers['sec-ch-ua-platform'] = '"Windows"';
+    fp.headers['sec-ch-ua-mobile'] = '?0';
+    fp.headers['accept-language'] = persona.acceptLanguage;
+    return fp;
+};
+
+export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string, fingerprintRotation = false) => {
     const nativeTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const nativeLocale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
 
@@ -384,17 +454,29 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
 
     const client = await page.target().createCDPSession();
     try {
+        const injectedFingerprint = fingerprintRotation && !persona.mobile;
         if (persona.locale && persona.locale !== nativeLocale) {
             try {
                 await client.send('Emulation.setLocaleOverride', { locale: persona.locale });
             } catch (error) {
                 console.error('Emulation.setLocaleOverride not supported:', error);
             }
-            await page.setExtraHTTPHeaders({ 'Accept-Language': persona.acceptLanguage });
+            if (!injectedFingerprint) {
+                await page.setExtraHTTPHeaders({ 'Accept-Language': persona.acceptLanguage });
+            }
+        }
+
+        if (injectedFingerprint) {
+            try {
+                const fp = buildInjectedFingerprint(persona, browserVersion);
+                await new FingerprintInjector().attachFingerprintToPuppeteer(page, fp as any);
+            } catch (error) {
+                console.error('Failed to attach fingerprint injector, falling back to native:', error);
+            }
         }
 
         const spoofFingerprint = process.env.GAB_SPOOF_FINGERPRINT === "1" || persona.mobile;
-        if (spoofFingerprint) {
+        if (spoofFingerprint && !injectedFingerprint) {
             const fullVersion = browserVersion.replace(/^Chrome\//, '');
             await page.setUserAgent(persona.userAgent, {
                 platform: persona.uaPlatform,
@@ -411,24 +493,26 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
         }
 
         try {
-            const { windowId } = await client.send('Browser.getWindowForTarget');
-            await client.send('Browser.setWindowBounds', {
-                windowId,
-                bounds: { left: persona.windowX, top: persona.windowY, width: persona.windowWidth, height: persona.windowHeight, windowState: 'normal' },
-            });
-            await new Promise((resolve) => setTimeout(resolve, 300));
-
-            if (persona.mobile) {
-                await client.send('Emulation.setDeviceMetricsOverride', {
-                    width: persona.screenWidth,
-                    height: persona.screenHeight,
-                    screenWidth: persona.screenWidth,
-                    screenHeight: persona.screenHeight,
-                    deviceScaleFactor: persona.dpr,
-                    mobile: true,
-                    screenOrientation: { type: 'portraitPrimary', angle: 0 },
+            if (!injectedFingerprint) {
+                const { windowId } = await client.send('Browser.getWindowForTarget');
+                await client.send('Browser.setWindowBounds', {
+                    windowId,
+                    bounds: { left: persona.windowX, top: persona.windowY, width: persona.windowWidth, height: persona.windowHeight, windowState: 'normal' },
                 });
-                await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                await new Promise((resolve) => setTimeout(resolve, 300));
+
+                if (persona.mobile) {
+                    await client.send('Emulation.setDeviceMetricsOverride', {
+                        width: persona.screenWidth,
+                        height: persona.screenHeight,
+                        screenWidth: persona.screenWidth,
+                        screenHeight: persona.screenHeight,
+                        deviceScaleFactor: persona.dpr,
+                        mobile: true,
+                        screenOrientation: { type: 'portraitPrimary', angle: 0 },
+                    });
+                    await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+                }
             }
         } catch (error) {
             console.error('Failed to apply window metrics:', error);

@@ -41,6 +41,8 @@
     "electron-settings": "^4.0.4",
     "electron-store": "^8.2.0",
     "electron-updater": "^6.1.7",
+    "fingerprint-generator": "^2.1.91",
+    "fingerprint-injector": "^2.1.91",
     "framer-motion": "^6.5.1",
     "fs-extra": "^10.1.0",
     "material-ui": "^0.20.2",

@@ -362,7 +362,9 @@ export class GoogleAdwordBot {
             botSettings: BOT_SETTINGS,
             browserVersion,
           });
-          currentRoundStats.userAgent = await bot.applyPersona(persona, browserVersion);
+          const fingerprintRotation = (BOT_SETTINGS as any).fingerprintRotation === true;
+          currentRoundStats.userAgent = await bot.applyPersona(persona, browserVersion, fingerprintRotation);
+          if (fingerprintRotation) this.logger.info("Fingerprint rotation: enabled (per-identity injected fingerprint).");
           currentRoundStats.screenResolution = `${persona.screenWidth}x${persona.screenHeight}`;
         } catch (error) {
           log.error(error);

@@ -77,9 +77,9 @@ export class BotWorkFlow {
         await installMouseHelper(this.page)
     }
 
-    public async applyPersona(persona: IPersona, browserVersion: string) {
+    public async applyPersona(persona: IPersona, browserVersion: string, fingerprintRotation = false) {
         this.logger.info("Applying Browser Persona...");
-        await applyStealthPersona(this.page, persona, browserVersion);
+        await applyStealthPersona(this.page, persona, browserVersion, fingerprintRotation);
         const nativeUa = await this.page.evaluate(() => navigator.userAgent).catch(() => persona.userAgent);
         const nativeScreen = await this.page.evaluate(() => `${window.screen.width}x${window.screen.height}`).catch(() => `${persona.screenWidth}x${persona.screenHeight}`);
         this.logger.info(`User Agent: ${nativeUa}`);
