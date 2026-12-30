@@ -204,6 +204,8 @@ export class GoogleAdwordBot {
     const persistentProfile = (BOT_SETTINGS as any).persistentProfile !== false;
     if (!persistentProfile) await this.cleanDirectory();
     const resetAdCookieLevel = String((BOT_SETTINGS as any).resetAdCookies || process.env.GAB_RESET_AD_COOKIES || "").toLowerCase();
+    const cooldownMin = Number((BOT_SETTINGS as any).cooldownMinSeconds ?? 0);
+    const cooldownMax = Number((BOT_SETTINGS as any).cooldownMaxSeconds ?? 0);
     const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
     let activeProxy: IProxy | null = null;
     let blockRetries = 0;
@@ -698,6 +700,11 @@ export class GoogleAdwordBot {
       await this.updateDiskSpace();
       blockRetries = 0;
       i++;
+      if (i <= noOfRound && !this.isStopped && Number.isFinite(cooldownMax) && cooldownMax > 0) {
+        const cdSeconds = randomNum(Math.max(0, cooldownMin), Math.max(cooldownMin, cooldownMax));
+        this.logger.info(`Cooldown: waiting ${cdSeconds} seconds before next round...`);
+        await delay.wait(cdSeconds);
+      }
 
     } //END ROUND LOOP
 

@@ -382,19 +382,19 @@ const humanClick = async (page: Page, elem: ElementHandle<Element>) => {
 const humanType = async (page: Page, text: string) => {
     for (const ch of text) {
         await page.keyboard.type(ch, { delay: 0 });
-        let d = 45 + Math.random() * 140;
-        if (ch === ' ') d += 30 + Math.random() * 120;
-        if (Math.random() < 0.05) d += 250 + Math.random() * 400;
+        let d = 95 + Math.random() * 190;
+        if (ch === ' ') d += 60 + Math.random() * 180;
+        if (Math.random() < 0.06) d += 350 + Math.random() * 650;
         await sleep(d);
     }
 };
 
-const humanScroll = async (page: Page, amount: number, maxStep = 320) => {
+const humanScroll = async (page: Page, amount: number, maxStep = 260) => {
     let remaining = amount;
     const direction = amount >= 0 ? 1 : -1;
     let wheelSupported = true;
     while (Math.abs(remaining) > 1) {
-        const step = Math.min(Math.abs(remaining), 120 + Math.floor(Math.random() * (maxStep - 120)));
+        const step = Math.min(Math.abs(remaining), 70 + Math.floor(Math.random() * Math.max(1, maxStep - 70)));
         if (wheelSupported) {
             try {
                 const result = await Promise.race([
@@ -414,8 +414,8 @@ const humanScroll = async (page: Page, amount: number, maxStep = 320) => {
             }
         }
         remaining -= direction * step;
-        await sleep(180 + Math.random() * 380);
-        if (Math.random() < 0.18) await sleep(300 + Math.random() * 800);
+        await sleep(280 + Math.random() * 450);
+        if (Math.random() < 0.25) await sleep(400 + Math.random() * 900);
     }
 };
 

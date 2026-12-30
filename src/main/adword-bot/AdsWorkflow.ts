@@ -129,8 +129,11 @@ export default class AdsWorkFlow {
         // await createWaitingPopup(adPage);
 
         this.gabLog.info("Scrolling.")
-        await humanScroll(adPage, 1200 + Math.floor(Math.random() * 1200));
+        await humanScroll(adPage, 900 + Math.floor(Math.random() * 900));
         this.gabLog.info("Scrolling Done.")
+        await this.delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+        this.gabLog.info("Browsing page (slower)...")
+        await humanScroll(adPage, 300 + Math.floor(Math.random() * 500));
         await this.delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
 
         if (isNewTab) {

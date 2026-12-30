@@ -182,12 +182,12 @@ export class BotWorkFlow {
         this.logger.info(`Searching For: ${KEYWORD}`);
         const searchInput = await getElementByXpath(`//input[@name="q"] | //textarea[@name="q"]`, this.page);
         await humanClick(this.page, searchInput);
-        await sleep(250 + Math.random() * 500);
+        await sleep(600 + Math.random() * 800);
         try { await searchInput.focus(); } catch { /* ignore */ }
         await humanType(this.page, KEYWORD);
-        await sleep(250 + Math.random() * 600);
+        await sleep(600 + Math.random() * 900);
         await this.page.keyboard.press('Enter');
-        await this.delay.wait(1.5 + Math.random() * 2);
+        await this.delay.wait(2 + Math.random() * 3);
         this.logger.info("Waiting For Search Results Body Element.");
         try {
             await this.page.waitForSelector("body", { timeout: 60 * 1000 });
@@ -203,10 +203,10 @@ export class BotWorkFlow {
         if (pagesCountNavExist) {
             this.logger.info("SERP pages navigation detected. Scroll is not possible.");
         } else {
-            for (let i = 0; i < 4; i++) {
-                this.logger.info(`Scrolling Google Search Page ${i + 1} of 4.`);
-                await humanScroll(this.page, 1500 + Math.floor(Math.random() * 900));
-                await this.delay.wait(1 + Math.random() * 2);
+            for (let i = 0; i < 3; i++) {
+                this.logger.info(`Scrolling Google Search Page ${i + 1} of 3.`);
+                await humanScroll(this.page, 800 + Math.floor(Math.random() * 700));
+                await this.delay.wait(1.5 + Math.random() * 2);
                 if (await getElementByXpath("(//a[@href]//h3[@aria-hidden='true']//span)[1]", this.page)) {
                     this.logger.info("Load More Button Detected. Clicking on it.");
                     const loadMoreButton = await getElementByXpath("(//a[@href]//h3[@aria-hidden='true']//span)[1]", this.page)
