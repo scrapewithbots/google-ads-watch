@@ -5,6 +5,7 @@ import { app } from 'electron';
 import { centerAndBorder, evaluateWrapper, getElementByXpath, isElementExistsByXpath } from "./util";
 import { GAB_Logger } from "../logger/logs";
 import { Delay } from "./delay";
+import { solveGoogleCaptcha } from "./captchaSolver";
 
 const handleRecaptcha = async (page: Page) => {
 
@@ -214,7 +215,7 @@ const refreshHMAIP = (HMA_FILEPATH: string): Promise<void> => {
     })
 }
 
-const checkIfGoogleSERPpageBlocked = async (page: Page) => {
+const checkIfGoogleSERPpageBlocked = async (page: Page, solveCaptcha = false) => {
 
     const currentUrl = page.url();
     if (currentUrl.includes('/sorry/') || currentUrl.includes('/sorry?')) {
@@ -222,6 +223,15 @@ const checkIfGoogleSERPpageBlocked = async (page: Page) => {
         const bodyText = await page.evaluate(() => document.body?.textContent || "").catch(() => "");
         const delay = new Delay();
         logger.warn("Google /sorry block page detected.");
+        if (solveCaptcha) {
+            logger.info("Attempting Whisper captcha solve...");
+            const solved = await solveGoogleCaptcha(page);
+            if (solved) {
+                logger.info("Whisper captcha solve succeeded; continuing on search page.");
+                return;
+            }
+            logger.warn("Whisper captcha solve failed.");
+        }
         await delay.wait(1);
         throw new Error(`Blocked by Google /sorry page. Content: ${bodyText.slice(0, 500)}`);
     }

@@ -204,6 +204,7 @@ export class GoogleAdwordBot {
     const persistentProfile = (BOT_SETTINGS as any).persistentProfile !== false;
     if (!persistentProfile) await this.cleanDirectory();
     const resetAdCookieLevel = String((BOT_SETTINGS as any).resetAdCookies || process.env.GAB_RESET_AD_COOKIES || "").toLowerCase();
+    const solveCaptchaWithWhisper = (BOT_SETTINGS as any).solveCaptchaWithWhisper === true || process.env.GAB_WHISPER_CAPTCHA === "1";
     const cooldownMin = Number((BOT_SETTINGS as any).cooldownMinSeconds ?? 0);
     const cooldownMax = Number((BOT_SETTINGS as any).cooldownMaxSeconds ?? 0);
     const campaignSession = `gab${campaignId.replace(/-/g, '').slice(0, 12)}`;
@@ -435,7 +436,7 @@ export class GoogleAdwordBot {
 
         try {
           this.logger.info("Checking If Google SERP Page Blocked (fast check)...");
-          await checkIfGoogleSERPpageBlocked(page);
+          await checkIfGoogleSERPpageBlocked(page, solveCaptchaWithWhisper);
           this.logger.info("Google SERP page is not blocked (fast check).");
         } catch (error) {
           log.error(error);
@@ -459,7 +460,7 @@ export class GoogleAdwordBot {
 
         try {
           this.logger.info("Checking If Google SERP Page Blocked...");
-          await checkIfGoogleSERPpageBlocked(page);
+          await checkIfGoogleSERPpageBlocked(page, solveCaptchaWithWhisper);
           this.logger.info("Google SERP page is not blocked.");
         } catch (error) {
           log.error(error);
