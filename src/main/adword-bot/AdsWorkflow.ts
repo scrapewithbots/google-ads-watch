@@ -52,6 +52,25 @@ export default class AdsWorkFlow {
 
         this.gabLog.info(`Clicking Ad For: ${website} at position: ${index}`);
 
+        const clickTracking: string[] = [];
+        const trackRequest = (req: any) => {
+            try {
+                const u = req.url();
+                if (/googleadservices\.com\/pagead\/(aclk|conversion|set_partitioned_cookie)|\/aclk\?|doubleclick\.net\/ccm\/collect|pagead\/conversion/i.test(u)) {
+                    clickTracking.push(u.slice(0, 300));
+                }
+            } catch { /* ignore */ }
+        };
+        const trackingBrowser = page.browser();
+        const targetHandler = async (target: any) => {
+            try {
+                const p = await target.page();
+                if (p) p.on('request', trackRequest);
+            } catch { /* ignore */ }
+        };
+        page.on('request', trackRequest);
+        trackingBrowser.on('targetcreated', targetHandler);
+
         if (this.IS_PRODUCT_ADS_WITH_MODERN_UI) {
             const pageTarget = page.target(); //s
             const browser = page.browser();
@@ -111,6 +130,7 @@ export default class AdsWorkFlow {
         }
         const isNewTab = adPage !== page;
         this.gabLog.info(isNewTab ? "New Tab Detected" : "Navigation Detected");
+        if (isNewTab) { try { adPage.on('request', trackRequest); } catch { /* ignore */ } }
 
         this.gabLog.info(`Waiting For Body Element.`)
         await adPage.waitForSelector("body", { timeout: 60000 });
@@ -127,6 +147,24 @@ export default class AdsWorkFlow {
 
         this.gabLog.warn(`Navigated To: ${await adPage.title()}`);
         // await createWaitingPopup(adPage);
+
+        const landingUrl = adPage.url();
+        const hasGclid = /[?&](gclid|gbraid|wbraid)=/.test(landingUrl);
+        const aclkRequests = clickTracking.filter((u) => /\/aclk\?/.test(u)).length;
+        const conversionRequests = clickTracking.filter((u) => /pagead\/conversion/.test(u)).length;
+        const doubleclickCollect = clickTracking.filter((u) => /doubleclick\.net\/ccm\/collect/.test(u)).length;
+        this.gabLog.info("CLICK_TRACKING " + JSON.stringify({
+            website,
+            landingUrl: landingUrl.slice(0, 220),
+            hasGclid,
+            aclkRequests,
+            conversionRequests,
+            doubleclickCollect,
+            totalTracked: clickTracking.length,
+            sample: clickTracking.slice(0, 4),
+        }));
+        try { (page as any).removeListener('request', trackRequest); } catch { /* ignore */ }
+        try { (trackingBrowser as any).removeListener('targetcreated', targetHandler); } catch { /* ignore */ }
 
         this.gabLog.info("Scrolling.")
         await humanScroll(adPage, 900 + Math.floor(Math.random() * 900));
