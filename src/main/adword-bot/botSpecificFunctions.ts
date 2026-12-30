@@ -147,7 +147,7 @@ const handleConsentForm = async (page: Page) => {
         if (consentEl) {
             logger.info("New consent dialog detected! Clicking consent button...");
             await Promise.all([
-                consentEl.click().catch(() => { /* ignore */ }),
+                (consentEl as any).click().catch(() => { /* ignore */ }),
                 page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => { /* ignore */ }),
             ]);
             await new Promise((resolve) => setTimeout(resolve, 1200));
