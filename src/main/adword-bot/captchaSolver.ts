@@ -12,7 +12,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const transcribe = (file: string): string => {
     const python = process.env.GAB_PYTHON || 'python';
-    const out = execFileSync(python, ['-c', whisperCode, file], { encoding: 'utf8', timeout: 90000 });
+    const out = execFileSync(python, ['-c', whisperCode, file], { encoding: 'utf8', timeout: 120000 });
     const match = out.match(/TEXT:\s*(.+)/);
     return match ? match[1].trim() : '';
 };
@@ -67,9 +67,17 @@ export const solveGoogleCaptcha = async (page: Page, maxAttempts = 3): Promise<b
                 const audioBtn = await bframe.$('#recaptcha-audio-button').catch(() => null);
                 if (audioBtn) {
                     await audioBtn.click().catch(() => { /* ignore */ });
-                    await sleep(2500);
+                    await sleep(1200);
                     bframe = page.frames().find((f) => /recaptcha\/(enterprise|api2)\/bframe/.test(f.url()));
                     if (!bframe) break;
+                    for (let i = 0; i < 16; i++) {
+                        const ready = await bframe.evaluate(() => !!document.getElementById('audio-source')).catch(() => false);
+                        if (ready) break;
+                        await sleep(500);
+                    }
+                } else {
+                    const frameText = await bframe.evaluate(() => (document.body ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : '')).catch(() => '');
+                    logger.warn(`Whisper captcha solver: no audio button; challenge text: ${frameText}`);
                 }
             }
             const audioData = await bframe.evaluate(async () => {
@@ -84,7 +92,8 @@ export const solveGoogleCaptcha = async (page: Page, maxAttempts = 3): Promise<b
                 return btoa(bin);
             }).catch(() => null);
             if (!audioData) {
-                logger.warn(`Whisper captcha solver: attempt ${attempt} no audio data.`);
+                const frameText = await bframe.evaluate(() => (document.body ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : '')).catch(() => '');
+                logger.warn(`Whisper captcha solver: attempt ${attempt} no audio data; challenge text: ${frameText}`);
                 await sleep(1500);
                 continue;
             }
