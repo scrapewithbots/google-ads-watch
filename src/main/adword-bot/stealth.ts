@@ -94,8 +94,8 @@ interface IGeoInfo { timezone: string; locale: string; languages: string[] }
 
 const COUNTRY_GEO: Record<string, IGeoInfo> = {
     us: { timezone: 'America/New_York', locale: 'en-US', languages: ['en-US', 'en'] },
-    gb: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
-    uk: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
+    gb: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en-US', 'en'] },
+    uk: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en-US', 'en'] },
     ca: { timezone: 'America/Toronto', locale: 'en-CA', languages: ['en-CA', 'en'] },
     au: { timezone: 'Australia/Sydney', locale: 'en-GB', languages: ['en-GB', 'en-US', 'en'] },
     nz: { timezone: 'Pacific/Auckland', locale: 'en-NZ', languages: ['en-NZ', 'en'] },
@@ -444,13 +444,6 @@ const buildInjectedFingerprint = (persona: IPersona, browserVersion: string, hos
 
 const privacyNoiseScript = (cfg: any) => {
     const seed = cfg.seed || 1;
-    const defineLang = (obj: any, prop: string, value: any) => {
-        try { Object.defineProperty(obj, prop, { get: () => value, configurable: true }); } catch { /* ignore */ }
-    };
-    try {
-        defineLang(Navigator.prototype, 'language', cfg.locale);
-        defineLang(Navigator.prototype, 'languages', cfg.languages);
-    } catch { /* ignore */ }
     if (!cfg.noise) return;
     try {
         const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
@@ -541,6 +534,16 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
 
         if (injectedFingerprint) {
             try {
+                // Detect sites (e.g. BrowserScan) flag fingerprint-injector's proxied
+                // navigator.language/languages getters. Save the native descriptors
+                // first and restore them after the injector's script runs.
+                await page.evaluateOnNewDocument(() => {
+                    try {
+                        const d1 = Object.getOwnPropertyDescriptor(Navigator.prototype, 'language');
+                        const d2 = Object.getOwnPropertyDescriptor(Navigator.prototype, 'languages');
+                        (window as any).__gabNativeLang = { d1, d2 };
+                    } catch { /* ignore */ }
+                });
                 const hostFp = await page.evaluate(() => {
                     let webglVendor: string | null = null;
                     let webglRenderer: string | null = null;
@@ -557,6 +560,13 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
                 }).catch(() => null);
                 const fp = buildInjectedFingerprint(persona, browserVersion, hostFp);
                 await new FingerprintInjector().attachFingerprintToPuppeteer(page, fp as any);
+                await page.evaluateOnNewDocument(() => {
+                    try {
+                        const s = (window as any).__gabNativeLang;
+                        if (s && s.d1) Object.defineProperty(Navigator.prototype, 'language', s.d1);
+                        if (s && s.d2) Object.defineProperty(Navigator.prototype, 'languages', s.d2);
+                    } catch { /* ignore */ }
+                });
             } catch (error) {
                 console.error('Failed to attach fingerprint injector, falling back to native:', error);
             }
