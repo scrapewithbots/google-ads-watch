@@ -97,7 +97,7 @@ const COUNTRY_GEO: Record<string, IGeoInfo> = {
     gb: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
     uk: { timezone: 'Europe/London', locale: 'en-GB', languages: ['en-GB', 'en'] },
     ca: { timezone: 'America/Toronto', locale: 'en-CA', languages: ['en-CA', 'en'] },
-    au: { timezone: 'Australia/Sydney', locale: 'en-AU', languages: ['en-AU', 'en'] },
+    au: { timezone: 'Australia/Sydney', locale: 'en-GB', languages: ['en-GB', 'en-US', 'en'] },
     nz: { timezone: 'Pacific/Auckland', locale: 'en-NZ', languages: ['en-NZ', 'en'] },
     ie: { timezone: 'Europe/Dublin', locale: 'en-IE', languages: ['en-IE', 'en'] },
     de: { timezone: 'Europe/Berlin', locale: 'de-DE', languages: ['de-DE', 'de', 'en'] },
