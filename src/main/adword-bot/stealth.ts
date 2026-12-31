@@ -440,6 +440,77 @@ const buildInjectedFingerprint = (persona: IPersona, browserVersion: string) => 
     return fp;
 };
 
+const privacyNoiseScript = (cfg: any) => {
+    const seed = cfg.seed || 1;
+    const defineLang = (obj: any, prop: string, value: any) => {
+        try { Object.defineProperty(obj, prop, { get: () => value, configurable: true }); } catch { /* ignore */ }
+    };
+    try {
+        defineLang(Navigator.prototype, 'language', cfg.locale);
+        defineLang(Navigator.prototype, 'languages', cfg.languages);
+    } catch { /* ignore */ }
+    if (!cfg.noise) return;
+    try {
+        const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+        // @ts-ignore
+        HTMLCanvasElement.prototype.toDataURL = function (...args: any[]) {
+            try {
+                if (this.width > 0 && this.height > 0) {
+                    const clone = document.createElement('canvas');
+                    clone.width = this.width;
+                    clone.height = this.height;
+                    const ctx = clone.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(this, 0, 0);
+                        const x = seed % this.width;
+                        const y = Math.floor(seed / Math.max(1, this.width)) % this.height;
+                        const img = ctx.getImageData(x, y, 1, 1);
+                        img.data[0] = (img.data[0] + (seed % 7) + 1) % 256;
+                        img.data[1] = (img.data[1] + ((seed >> 3) % 5) + 1) % 256;
+                        ctx.putImageData(img, x, y);
+                        // @ts-ignore
+                        return origToDataURL.apply(clone, args);
+                    }
+                }
+            } catch { /* fall through */ }
+            // @ts-ignore
+            return origToDataURL.apply(this, args);
+        };
+    } catch { /* ignore */ }
+    try {
+        const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+        // @ts-ignore
+        CanvasRenderingContext2D.prototype.getImageData = function (...args: any[]) {
+            // @ts-ignore
+            const img = origGetImageData.apply(this, args);
+            try {
+                if (img && img.data && img.data.length > 4) {
+                    const idx = 4 * (seed % Math.floor(img.data.length / 4));
+                    img.data[idx] = (img.data[idx] + (seed % 3) + 1) % 256;
+                }
+            } catch { /* ignore */ }
+            return img;
+        };
+    } catch { /* ignore */ }
+    try {
+        const origGetChannelData = AudioBuffer.prototype.getChannelData;
+        const seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+        // @ts-ignore
+        AudioBuffer.prototype.getChannelData = function (channel: number) {
+            // @ts-ignore
+            const arr = origGetChannelData.call(this, channel);
+            try {
+                if (seen && arr && arr.length > 0 && !seen.has(arr)) {
+                    seen.add(arr);
+                    const i = Math.min(arr.length - 1, 200 + (seed % 300));
+                    arr[i] = arr[i] + (((seed % 1000) / 1000) - 0.5) * 1e-6;
+                }
+            } catch { /* ignore */ }
+            return arr;
+        };
+    } catch { /* ignore */ }
+};
+
 export const applyPersona = async (page: Page, persona: IPersona, browserVersion: string, fingerprintRotation = false) => {
     const nativeTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const nativeLocale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
@@ -490,6 +561,17 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
                 ],
             } as any);
             await page.evaluateOnNewDocument(coherenceScript as any, persona);
+        }
+
+        try {
+            await page.evaluateOnNewDocument(privacyNoiseScript as any, {
+                seed: fingerprintRotation ? Math.floor(Math.random() * 1000000000) : 0,
+                locale: persona.locale,
+                languages: persona.languages,
+                noise: fingerprintRotation,
+            });
+        } catch (error) {
+            console.error('Failed to install privacy noise/locale script:', error);
         }
 
         try {
