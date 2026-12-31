@@ -372,7 +372,7 @@ export const resetAdCookies = async (page: Page, level: 'nid' | 'light' | 'full'
     }
 };
 
-const buildInjectedFingerprint = (persona: IPersona, browserVersion: string) => {
+const buildInjectedFingerprint = (persona: IPersona, browserVersion: string, hostFp?: { hc?: number; dm?: number; webglVendor?: string | null; webglRenderer?: string | null } | null) => {
     const fullVersion = browserVersion.replace(/^Chrome\//, '');
     const major = (fullVersion.match(/(\d+)/) || ['0', '0'])[1];
     const generator = new FingerprintGenerator({ browsers: ['chrome'], operatingSystems: ['windows'], devices: ['desktop'] } as any);
@@ -384,8 +384,8 @@ const buildInjectedFingerprint = (persona: IPersona, browserVersion: string) => 
     nav.platform = 'Win32';
     nav.language = persona.locale;
     nav.languages = persona.languages;
-    nav.hardwareConcurrency = persona.hardwareConcurrency;
-    nav.deviceMemory = persona.deviceMemory;
+    nav.hardwareConcurrency = hostFp?.hc || persona.hardwareConcurrency;
+    nav.deviceMemory = hostFp?.dm || persona.deviceMemory;
     nav.maxTouchPoints = 0;
     nav.webdriver = false;
     nav.userAgentData = {
@@ -431,7 +431,9 @@ const buildInjectedFingerprint = (persona: IPersona, browserVersion: string) => 
         pixelDepth: 24,
         devicePixelRatio: 1,
     };
-    (fp.fingerprint as any).videoCard = { vendor: persona.webglVendor, renderer: persona.webglRenderer };
+    (fp.fingerprint as any).videoCard = hostFp?.webglRenderer
+        ? { vendor: hostFp.webglVendor || persona.webglVendor, renderer: hostFp.webglRenderer }
+        : { vendor: persona.webglVendor, renderer: persona.webglRenderer };
     fp.headers['user-agent'] = ua;
     fp.headers['sec-ch-ua'] = `"Not:A-Brand";v="99", "Chromium";v="${major}", "Google Chrome";v="${major}"`;
     fp.headers['sec-ch-ua-platform'] = '"Windows"';
@@ -539,7 +541,21 @@ export const applyPersona = async (page: Page, persona: IPersona, browserVersion
 
         if (injectedFingerprint) {
             try {
-                const fp = buildInjectedFingerprint(persona, browserVersion);
+                const hostFp = await page.evaluate(() => {
+                    let webglVendor: string | null = null;
+                    let webglRenderer: string | null = null;
+                    try {
+                        const c = document.createElement('canvas');
+                        const gl = c.getContext('webgl');
+                        const dbg = gl && (gl as any).getExtension('WEBGL_debug_renderer_info');
+                        if (gl && dbg) {
+                            webglVendor = (gl as any).getParameter(dbg.UNMASKED_VENDOR_WEBGL);
+                            webglRenderer = (gl as any).getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+                        }
+                    } catch { /* ignore */ }
+                    return { hc: (navigator as any).hardwareConcurrency, dm: (navigator as any).deviceMemory, webglVendor, webglRenderer };
+                }).catch(() => null);
+                const fp = buildInjectedFingerprint(persona, browserVersion, hostFp);
                 await new FingerprintInjector().attachFingerprintToPuppeteer(page, fp as any);
             } catch (error) {
                 console.error('Failed to attach fingerprint injector, falling back to native:', error);
