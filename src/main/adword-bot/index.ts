@@ -205,6 +205,7 @@ export class GoogleAdwordBot {
     if (!persistentProfile) await this.cleanDirectory();
     const resetAdCookieLevel = String((BOT_SETTINGS as any).resetAdCookies || process.env.GAB_RESET_AD_COOKIES || "").toLowerCase();
     const solveCaptchaWithWhisper = (BOT_SETTINGS as any).solveCaptchaWithWhisper === true || process.env.GAB_WHISPER_CAPTCHA === "1";
+    const browserScanCheckEnabled = (BOT_SETTINGS as any).browserScanCheck === true || process.env.GAB_BROWSERSCAN_CHECK === "1";
     const cooldownMin = Number((BOT_SETTINGS as any).cooldownMinSeconds ?? 0);
     const cooldownMax = Number((BOT_SETTINGS as any).cooldownMaxSeconds ?? 0);
 
@@ -386,6 +387,14 @@ export class GoogleAdwordBot {
           log.error(error);
           const err = error as Error;
           throw new Error(`Failed to apply browser persona: \nReason: ${err.message}`);
+        }
+
+        if (browserScanCheckEnabled) {
+          try {
+            await bot.runBrowserScanCheck();
+          } catch (error) {
+            this.logger.warn(`BrowserScan check failed: ${(error as Error).message}`);
+          }
         }
 
         try {

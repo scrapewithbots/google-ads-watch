@@ -77,6 +77,23 @@ export class BotWorkFlow {
         await installMouseHelper(this.page)
     }
 
+    public async runBrowserScanCheck(): Promise<string> {
+        this.logger.info("Running BrowserScan bot-detection check...");
+        await this.page.goto('https://www.browserscan.net/bot-detection', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        let verdict = 'UNKNOWN';
+        for (let i = 0; i < 30; i++) {
+            await sleep(1000);
+            const v = await this.page.evaluate(() => {
+                const t = document.body ? document.body.innerText : '';
+                const m = t.match(/Test Results:\s*(Normal|Robot)/i);
+                return m ? m[1] : '';
+            }).catch(() => '');
+            if (v) { verdict = v; break; }
+        }
+        this.logger.info(`BrowserScan verdict: ${verdict}`);
+        return verdict;
+    }
+
     public async applyPersona(persona: IPersona, browserVersion: string, fingerprintRotation = false) {
         this.logger.info("Applying Browser Persona...");
         await applyStealthPersona(this.page, persona, browserVersion, fingerprintRotation);
