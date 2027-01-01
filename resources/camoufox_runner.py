@@ -1,4 +1,4 @@
-import warnings, sys, re, json, base64, os, tempfile, time
+import warnings, sys, re, json, base64, os, tempfile, time, random
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 warnings.filterwarnings("ignore")
 
@@ -103,7 +103,12 @@ def main(cfg_path):
     target_all = bool(cfg.get("targetAllWebsites"))
     browser_scan_check = bool(cfg.get("browserScanCheck"))
     solve_captcha_enabled = bool(cfg.get("solveCaptchaWithWhisper"))
-    mark_ad = bool(cfg.get("markAd"))
+    mark_ad = True
+    min_delay = float(cfg.get("minDelay") or 5)
+    max_delay = float(cfg.get("maxDelay") or 10)
+    if max_delay < min_delay:
+        max_delay = min_delay
+    video_dir = cfg.get("videoDir") or ""
     result = {
         "status": "error", "website": "N/A", "landingUrl": "", "hasGclid": False,
         "aclkRequests": 0, "conversionRequests": 0, "totalTracked": 0,
@@ -121,7 +126,13 @@ def main(cfg_path):
         if proxy:
             launch_opts.update(proxy=proxy, geoip=True)
         with Camoufox(**launch_opts) as browser:
-            page = browser.new_page()
+            page_kwargs = {}
+            if video_dir:
+                os.makedirs(video_dir, exist_ok=True)
+                page_kwargs["record_video_dir"] = video_dir
+                page_kwargs["record_video_size"] = {"width": 1280, "height": 720}
+                emit_log(f"Recording video to: {video_dir}")
+            page = browser.new_page(**page_kwargs) if page_kwargs else browser.new_page()
             ctx = page.context
             page.on("console", lambda msg: emit_log(msg.text) if "GAB_CLICK" in msg.text else None)
             reqs = []
@@ -236,9 +247,11 @@ def main(cfg_path):
 
             emit_log(f"Targeting Ad: {result['website']} at index: {target['index']}")
             ad = page.locator("div[data-text-ad]").nth(target["index"])
-            if mark_ad:
+            try:
                 ad.evaluate("""(e) => { e.scrollIntoView({block:'center'}); e.style.outline='6px solid #00e676'; e.style.outlineOffset='4px'; e.style.background='rgba(0,230,118,0.18)'; const d=document.createElement('div'); d.textContent='SELECTED TARGET AD'; d.style.cssText='position:absolute;top:-28px;left:0;background:#00e676;color:#000;font-weight:bold;padding:4px 10px;z-index:99999;border-radius:4px;font-size:13px;'; if(getComputedStyle(e).position==='static') e.style.position='relative'; e.appendChild(d); }""")
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(1800)
+            except Exception as e:
+                emit_log(f"Ad highlight failed (continuing): {e}")
 
             def pick_main_heading(ad_locator):
                 candidates = [
@@ -270,9 +283,11 @@ def main(cfg_path):
             except Exception:
                 headline = ""
             emit_log(f"Main Ad Headline: {headline!r} | href={href[:180]}")
-            if mark_ad:
+            try:
                 heading.evaluate("""(e) => { e.scrollIntoView({block:'center'}); e.style.outline='5px dashed #ff1744'; e.style.outlineOffset='3px'; e.style.background='rgba(255,235,59,0.45)'; const l=document.createElement('div'); l.className='gab-click-label'; l.textContent='CLICKING THIS LINK'; l.style.cssText='position:absolute;top:-26px;left:0;background:#ff1744;color:#fff;font-weight:bold;padding:3px 8px;z-index:100000;border-radius:4px;font-size:12px;'; if(getComputedStyle(e).position==='static') e.style.position='relative'; e.appendChild(l); }""")
-                page.wait_for_timeout(2500)
+                page.wait_for_timeout(1500)
+            except Exception as e:
+                emit_log(f"Headline highlight failed (continuing): {e}")
 
             ad_page = None
             for attempt in range(2):
@@ -282,6 +297,8 @@ def main(cfg_path):
                 cx = None
                 cy = None
                 try:
+                    heading.evaluate("e => e.scrollIntoView({block: 'center', inline: 'nearest'})")
+                    page.wait_for_timeout(700)
                     box = heading.evaluate("""e => { const r = document.createRange(); let picked = null; const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.classList && n.parentElement.classList.contains('gab-click-label')) continue; if (n.textContent && n.textContent.trim()) { r.selectNodeContents(n); const rects = Array.from(r.getClientRects()).filter(x => x.width > 2 && x.height > 2); if (rects.length) { picked = rects[0]; break; } } } const b = picked || e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }""")
                 except Exception as e:
                     emit_log(f"Could not measure ad headline text on attempt {attempt + 1}: {e}")
@@ -354,6 +371,111 @@ def main(cfg_path):
                 "aclkRequests": result["aclkRequests"], "conversionRequests": result["conversionRequests"],
                 "totalTracked": result["totalTracked"], "sample": reqs[:4],
             }))
+            try:
+                emit_log("Waiting on landing page...")
+                ad_page.wait_for_timeout(int(random.uniform(3500, 6000)))
+
+                def wheel_scroll(total_px, steps):
+                    try:
+                        vp = ad_page.evaluate("({w: window.innerWidth, h: window.innerHeight})")
+                        ad_page.mouse.move(vp.get("w", 1000) * 0.5, vp.get("h", 700) * 0.55, steps=15)
+                    except Exception:
+                        pass
+                    remaining = int(total_px)
+                    for _ in range(max(1, steps)):
+                        if remaining <= 0:
+                            break
+                        step = max(120, min(remaining, int(random.uniform(180, 420))))
+                        try:
+                            ad_page.mouse.wheel(0, step)
+                        except Exception:
+                            try:
+                                ad_page.evaluate("(y) => window.scrollBy(0, y)", step)
+                            except Exception:
+                                pass
+                        remaining -= step
+                        ad_page.wait_for_timeout(int(random.uniform(350, 850)))
+
+                emit_log("Landing browse: scrolling...")
+                wheel_scroll(random.uniform(900, 1700), 4)
+                ad_page.wait_for_timeout(int(random.uniform(min_delay, max_delay) * 1000))
+                emit_log("Landing browse: slower scrolling...")
+                wheel_scroll(random.uniform(300, 700), 3)
+                ad_page.wait_for_timeout(int(random.uniform(min_delay, max_delay) * 1000))
+
+                emit_log("Landing browse: attempting navigation...")
+                navigated = False
+                try:
+                    candidates = ad_page.evaluate("""() => {
+                        const cur = location.href.split('#')[0];
+                        const out = [];
+                        for (const a of document.querySelectorAll('a[href]')) {
+                            const href = a.href || '';
+                            if (!href.startsWith(location.origin)) continue;
+                            if (href.split('#')[0] === cur) continue;
+                            const combined = href + ' ' + (a.innerText || '');
+                            if (/logout|sign.?out|login|sign.?in|signup|register|cart|checkout|download|mailto:|tel:|skip to|toggle|close|accept|cookie|consent|privacy settings/i.test(combined)) continue;
+                            if (/\\.(pdf|zip|jpg|jpeg|png|gif|svg|mp4|mp3|exe|dmg)(\\?|$)/i.test(href)) continue;
+                            const r = a.getBoundingClientRect(); const s = getComputedStyle(a);
+                            if (!(r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0')) continue;
+                            const text = (a.innerText || '').replace(/\\s+/g, ' ').trim();
+                            if (!text || text.length > 80) continue;
+                            out.push({ href, text });
+                            if (out.length >= 10) break;
+                        }
+                        return out;
+                    }""")
+                    if candidates:
+                        chosen = candidates[0]
+                        info = ad_page.evaluate("""(href) => {
+                            const a = [...document.querySelectorAll('a[href]')].find(x => x.href === href);
+                            if (!a) return null;
+                            a.scrollIntoView({ block: 'center', inline: 'nearest' });
+                            const r = a.getBoundingClientRect();
+                            return { x: r.x + r.width * 0.5, y: r.y + r.height * 0.5, text: (a.innerText || '').trim().slice(0, 60), href: a.href };
+                        }""", chosen["href"])
+                        if info:
+                            ad_page.wait_for_timeout(800)
+                            before_pages = len(ctx.pages)
+                            ad_page.mouse.move(info["x"], info["y"], steps=20)
+                            ad_page.wait_for_timeout(400)
+                            ad_page.mouse.click(info["x"], info["y"])
+                            emit_log(f"Landing navigation: clicked {info.get('text')!r} -> {info.get('href', '')[:120]}")
+                            ad_page.wait_for_timeout(3000)
+                            if len(ctx.pages) > before_pages:
+                                target_page = ctx.pages[-1]
+                                try:
+                                    target_page.wait_for_load_state("domcontentloaded", timeout=15000)
+                                except Exception:
+                                    pass
+                                target_page.wait_for_timeout(3000)
+                            else:
+                                try:
+                                    ad_page.wait_for_load_state("domcontentloaded", timeout=15000)
+                                except Exception:
+                                    pass
+                                ad_page.wait_for_timeout(2500)
+                            try:
+                                wheel_scroll(random.uniform(400, 900), 2)
+                            except Exception:
+                                pass
+                            navigated = True
+                except Exception as nav_err:
+                    emit_log(f"Landing navigation skipped: {nav_err}")
+                if not navigated:
+                    try:
+                        if ad_page is not page:
+                            emit_log("Landing browse: closing ad tab.")
+                            ad_page.close()
+                        elif "google.com/search" not in ad_page.url:
+                            emit_log("Landing browse: going back to Google...")
+                            ad_page.go_back(timeout=15000)
+                            ad_page.wait_for_timeout(1500)
+                    except Exception as back_err:
+                        emit_log(f"Landing go-back skipped: {back_err}")
+                emit_log("Landing browse finished.")
+            except Exception as browse_err:
+                emit_log(f"Post-click browsing error (continuing): {browse_err}")
             emit_result(result)
     except Exception as e:
         result["status"] = "error"

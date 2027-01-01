@@ -792,6 +792,7 @@ export class GoogleAdwordBot {
     }
 
     const campaignSession = `gabcf${campaignId.replace(/-/g, '').slice(0, 10)}`;
+    const recordingsRoot = path.join(app.getPath('appData'), app.getName(), 'recordings', campaignId);
     const MAX_BLOCK_RETRIES = 12;
     let activeProxy: IProxy | null = null;
     let blockRetries = 0;
@@ -896,7 +897,11 @@ export class GoogleAdwordBot {
           locale: geo.locale,
           browserScanCheck: browserScanCheckEnabled,
           solveCaptchaWithWhisper,
-          markAd: markAdEnabled
+          markAd: markAdEnabled,
+          minDelay: MIN_DELAY,
+          maxDelay: MAX_DELAY,
+          videoDir: path.join(recordingsRoot, `round-${i}`),
+          videoFileName: `round-${i}.webm`
         }, (message) => {
           if (message.startsWith("CLICK_TRACKING")) {
             this.logger.success(`Camoufox ${message}`);
@@ -908,6 +913,7 @@ export class GoogleAdwordBot {
         if (result.userAgent) currentRoundStats.userAgent = result.userAgent;
         if (result.screenResolution && result.screenResolution !== "N/A") currentRoundStats.screenResolution = result.screenResolution;
         if (result.browserScanVerdict) this.logger.info(`BrowserScan verdict: ${result.browserScanVerdict}`);
+        if (result.videoPaths?.length) this.logger.success(`Camoufox video saved: ${result.videoPaths.join(', ')}`);
         this.logger.info(`Camoufox exit info: tz=${result.timezone || "?"} lang=${result.locale || "?"} visibleAds=${result.visibleAds?.length || 0}`);
 
         const isRetryableStatus = result.status === "blocked" || result.status === "signin_wall" || result.status === "error";

@@ -23,6 +23,10 @@ export interface CamoufoxRoundConfig {
     browserScanCheck: boolean;
     solveCaptchaWithWhisper: boolean;
     markAd?: boolean;
+    minDelay?: number;
+    maxDelay?: number;
+    videoDir?: string;
+    videoFileName?: string;
 }
 
 export interface CamoufoxRoundResult {
@@ -41,6 +45,8 @@ export interface CamoufoxRoundResult {
     timezone: string;
     locale: string;
     error: string;
+    videoPath?: string;
+    videoPaths?: string[];
 }
 
 function resolveResourcePath(relative: string): string {
@@ -51,6 +57,8 @@ function resolveResourcePath(relative: string): string {
 }
 
 function resolvePythonExecutable(): string {
+    const bundledWindowless = resolveResourcePath(path.join('runtime', 'python', 'pythonw.exe'));
+    if (fs.existsSync(bundledWindowless)) return bundledWindowless;
     const bundled = resolveResourcePath(path.join('runtime', 'python', 'python.exe'));
     if (fs.existsSync(bundled)) return bundled;
     return process.env.GAB_PYTHON || 'python';
@@ -68,6 +76,33 @@ export const runCamoufoxRound = (
         const finish = (value: CamoufoxRoundResult) => {
             if (settled) return;
             settled = true;
+            if (config.videoDir) {
+                try {
+                    const files = fs.readdirSync(config.videoDir)
+                        .filter(f => f.toLowerCase().endsWith('.webm'))
+                        .map(f => ({ path: path.join(config.videoDir as string, f), name: f }))
+                        .sort((a, b) => {
+                            const sa = fs.statSync(a.path);
+                            const sb = fs.statSync(b.path);
+                            return (sa.birthtimeMs - sb.birthtimeMs) || (sa.mtimeMs - sb.mtimeMs);
+                        });
+                    if (files.length > 0) {
+                        const baseName = config.videoFileName || 'video.webm';
+                        const stem = baseName.replace(/\.webm$/i, '');
+                        const saved: string[] = [];
+                        files.forEach((file, index) => {
+                            const targetName = files.length === 1 ? baseName : `${stem}-${index + 1}.webm`;
+                            const dst = path.join(config.videoDir as string, targetName);
+                            if (file.path !== dst) fs.renameSync(file.path, dst);
+                            saved.push(dst);
+                        });
+                        value.videoPath = saved[0];
+                        value.videoPaths = saved;
+                    }
+                } catch (error) {
+                    onLog(`Failed to finalize Camoufox video: ${(error as Error).message}`);
+                }
+            }
             try { fs.unlinkSync(configPath); } catch { /* ignore */ }
             resolve(value);
         };
@@ -85,9 +120,14 @@ export const runCamoufoxRound = (
 
         const python = resolvePythonExecutable();
         const script = resolveResourcePath('camoufox_runner.py');
+        const spawnEnv: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+        const bundledPlaywrightBrowsers = resolveResourcePath(path.join('runtime', 'ms-playwright'));
+        if (fs.existsSync(bundledPlaywrightBrowsers)) {
+            spawnEnv.PLAYWRIGHT_BROWSERS_PATH = bundledPlaywrightBrowsers;
+        }
         const child = spawn(python, [script, configPath], {
-            env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
-            windowsHide: true,
+            env: spawnEnv,
+            windowsHide: false,
         });
 
         let stdoutBuffer = '';
