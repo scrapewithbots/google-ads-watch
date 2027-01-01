@@ -216,8 +216,7 @@ class MainApp {
 
         if (app.isPackaged) {
           // 'build/index.html'
-          mainWindow.loadURL(`file://${path.join(__dirname, '../renderer/index.html')}`);
-          //mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+          mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
         } else {
           mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] as string);
         }
@@ -262,7 +261,7 @@ class MainApp {
 
         if (app.isPackaged) {
           // 'build/index.html'
-          logWindow.loadURL(`file://${path.join(__dirname, '../renderer/index.html#logs')}`);
+          logWindow.loadFile(path.join(__dirname, '../renderer/index.html'), { hash: 'logs' });
         } else {
           logWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL'] as string}/logs`);
         }

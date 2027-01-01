@@ -13,11 +13,14 @@ def emit_result(obj):
     print("GAB_RESULT:" + json.dumps(obj), flush=True)
 
 _wmodel = None
+_MODEL_PATH = os.path.join(os.environ.get("GAB_CAMOUFOX_RUNTIME") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime"), "whisper-small.en")
 def transcribe(path):
     global _wmodel
     if _wmodel is None:
         from faster_whisper import WhisperModel
-        _wmodel = WhisperModel("small.en", device="cpu", compute_type="int8")
+        model_ref = _MODEL_PATH if os.path.isfile(os.path.join(_MODEL_PATH, "model.bin")) else "small.en"
+        emit_log(f"Loading Whisper model: {model_ref}")
+        _wmodel = WhisperModel(model_ref, device="cpu", compute_type="int8")
     segs, _ = _wmodel.transcribe(path, beam_size=5, condition_on_previous_text=False)
     return "".join(s.text for s in segs).strip()
 
@@ -109,7 +112,12 @@ def main(cfg_path):
     }
     browser = None
     try:
+        runtime_dir = os.environ.get("GAB_CAMOUFOX_RUNTIME") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime")
+        bundled_browser = os.path.join(runtime_dir, "camoufox", "camoucat.exe")
         launch_opts = dict(headless=False, os=["windows"], locale=[locale], humanize=True, exclude_addons=["UBO"])
+        if os.path.isfile(bundled_browser):
+            launch_opts["executable_path"] = bundled_browser
+            emit_log(f"Using bundled Camoufox browser: {bundled_browser}")
         if proxy:
             launch_opts.update(proxy=proxy, geoip=True)
         with Camoufox(**launch_opts) as browser:

@@ -43,12 +43,17 @@ export interface CamoufoxRoundResult {
     error: string;
 }
 
-function resolveRunnerScript(): string {
+function resolveResourcePath(relative: string): string {
     if (app.isPackaged) {
-        return app.getPath('exe').replace('google-adword-bot.exe', '')
-            + 'resources/app.asar.unpacked/resources/camoufox_runner.py';
+        return path.join(path.dirname(app.getPath('exe')), 'resources', 'app.asar.unpacked', 'resources', relative);
     }
-    return path.join(__dirname, '../../', 'resources', 'camoufox_runner.py');
+    return path.join(__dirname, '../../', 'resources', relative);
+}
+
+function resolvePythonExecutable(): string {
+    const bundled = resolveResourcePath(path.join('runtime', 'python', 'python.exe'));
+    if (fs.existsSync(bundled)) return bundled;
+    return process.env.GAB_PYTHON || 'python';
 }
 
 export const runCamoufoxRound = (
@@ -78,8 +83,8 @@ export const runCamoufoxRound = (
             return;
         }
 
-        const python = process.env.GAB_PYTHON || 'python';
-        const script = resolveRunnerScript();
+        const python = resolvePythonExecutable();
+        const script = resolveResourcePath('camoufox_runner.py');
         const child = spawn(python, [script, configPath], {
             env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
             windowsHide: true,
