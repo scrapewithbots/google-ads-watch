@@ -1,7 +1,7 @@
 
 import { IConfig } from "./types";
 
-import { Page } from 'puppeteer';
+import { ElementHandle, Page } from 'puppeteer';
 import { centerAndBorder, getElementByXpath, getElementsByXpath, randomNum, isElementExistsByXpath, evaluateWrapper, humanClick, humanScroll } from './util';
 import { Delay } from "./delay";
 import { getWebsites } from "./Settings";
@@ -189,28 +189,59 @@ export default class AdsWorkFlow {
         return await getElementByXpath(targetAdXpath, page);
     }
 
+    private async isElementVisible(el: ElementHandle<Element>): Promise<boolean> {
+        return await evaluateWrapper(el, `(e) => {
+            const r = e.getBoundingClientRect();
+            const s = window.getComputedStyle(e);
+            return !!(r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0');
+        }`, "").catch(() => false);
+    }
+
+    private async hasVisibleAds(page: Page): Promise<boolean> {
+        const els = await page.$$(`xpath/${this.xpath}`);
+        for (const el of els) {
+            if (await this.isElementVisible(el as ElementHandle<Element>)) return true;
+        }
+        return false;
+    }
+
+    private async getVisibleAds(page: Page): Promise<Array<{ el: ElementHandle<Element>, index: number }>> {
+        const els = await page.$$(`xpath/${this.xpath}`);
+        const visible: Array<{ el: ElementHandle<Element>, index: number }> = [];
+        for (let i = 0; i < els.length; i++) {
+            if (await this.isElementVisible(els[i] as ElementHandle<Element>)) {
+                visible.push({ el: els[i] as ElementHandle<Element>, index: i });
+            }
+        }
+        return visible;
+    }
+
     public async adsExists(page: Page) {
 
         if (this.settings.BOT_SETTINGS.shoppingAds) {
 
             this.gabLog.info("Searching For Product Ads...");
 
-            //  if (await isElementExistsByXpath("//div[@class='mnr-c pla-unit' and @data-hveid]", page)) {
             if (await isElementExistsByXpath("//div[contains(@class, 'mnr-c') and @data-hveid]", page)) {
-                this.gabLog.warn("Product Ads With Modern UI")
-                //  this.xpath = "//div[@class='mnr-c pla-unit' and @data-hveid]";
                 this.xpath = "//div[contains(@class, 'mnr-c') and @data-hveid]";
                 this.clickableXpath = "//a[1]";
-                this.IS_PRODUCT_ADS_WITH_MODERN_UI = true;
-                return true;
-            } else if (await isElementExistsByXpath("//g-inner-card//a[@data-merchant-id]//ancestor::g-inner-card", page)) {
-                this.gabLog.warn("Product Ads With Legacy UI")
+                if (await this.hasVisibleAds(page)) {
+                    this.gabLog.warn("Product Ads With Modern UI")
+                    this.IS_PRODUCT_ADS_WITH_MODERN_UI = true;
+                    return true;
+                }
+            }
+            if (await isElementExistsByXpath("//g-inner-card//a[@data-merchant-id]//ancestor::g-inner-card", page)) {
                 this.xpath = "//g-inner-card//a[@data-merchant-id]//ancestor::g-inner-card";
                 this.clickableXpath = "//a[1]";
-                this.IS_PRODUCT_ADS_WITH_LEGACY_UI = true;
-                return true;
-            } else
-                return false;
+                if (await this.hasVisibleAds(page)) {
+                    this.gabLog.warn("Product Ads With Legacy UI")
+                    this.IS_PRODUCT_ADS_WITH_LEGACY_UI = true;
+                    return true;
+                }
+            }
+            this.gabLog.warn("No visible product ads found.");
+            return false;
 
         }
 
@@ -219,20 +250,26 @@ export default class AdsWorkFlow {
             this.gabLog.info("Searching For Text Ads...");
 
             if (await isElementExistsByXpath("//div[@data-text-ad]", page)) {
-                this.gabLog.warn("Text Ads With Modern UI")
                 this.xpath = "//div[@data-text-ad]";
                 this.clickableXpath = "//div//a";
-                this.IS_TEXT_ADS_WITH_MODERN_UI = true;
-                return true;
-            } else if (await isElementExistsByXpath("//w-ad-creative-spacer//parent::div", page)) {
-                this.gabLog.warn("Text Ads With Legacy UI")
+                if (await this.hasVisibleAds(page)) {
+                    this.gabLog.warn("Text Ads With Modern UI")
+                    this.IS_TEXT_ADS_WITH_MODERN_UI = true;
+                    return true;
+                } else {
+                    this.gabLog.warn("Text ad containers exist but none are visible.");
+                }
+            }
+            if (await isElementExistsByXpath("//w-ad-creative-spacer//parent::div", page)) {
                 this.xpath = "//w-ad-creative-spacer//parent::div";
                 this.clickableXpath = "//div//a";
-                this.IS_TEXT_ADS_WITH_LEGACY_UI = true;
-                return true;
+                if (await this.hasVisibleAds(page)) {
+                    this.gabLog.warn("Text Ads With Legacy UI")
+                    this.IS_TEXT_ADS_WITH_LEGACY_UI = true;
+                    return true;
+                }
             }
-            else
-                return false;
+            return false;
 
         }
     }
@@ -261,8 +298,8 @@ export default class AdsWorkFlow {
 
         await this.expandProductAds(page);
 
-        const ads = await getElementsByXpath(this.xpath, page);
-        this.gabLog.info(`Total Ads Found: ${ads.length}`);
+        const ads = await this.getVisibleAds(page);
+        this.gabLog.info(`Total Visible Ads Found: ${ads.length}`);
 
         const foundAds: TFoundAds = [];
         const notFoundAds: TNotFoundAds = [];
@@ -271,7 +308,7 @@ export default class AdsWorkFlow {
             .filter((website) => !website.enabled)
             .map((website) => website.website);
 
-        for (const [i, ad] of ads.entries()) {
+        for (const { el: ad, index: i } of ads) {
 
             const adHTML = await evaluateWrapper(ad, `e => e.innerHTML`, "")
             //writeFileSync(`ad-${i}.html`, adHTML);
@@ -309,13 +346,13 @@ export default class AdsWorkFlow {
 
         await this.expandProductAds(page);
 
-        const ads = await getElementsByXpath(this.xpath, page);
-        this.gabLog.info(`Total Ads Found: ${ads.length}`);
+        const ads = await this.getVisibleAds(page);
+        this.gabLog.info(`Total Visible Ads Found: ${ads.length}`);
 
         const foundAds: TFoundAds = [];
         const notFoundAds: TNotFoundAds = [];
 
-        for (const [i, ad] of ads.entries()) {
+        for (const { el: ad, index: i } of ads) {
 
             const adHTML = await evaluateWrapper(ad, `e => e.innerHTML`, "")
             // const adHTML = await ad.evaluate(e => e.innerHTML);
