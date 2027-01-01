@@ -1,4 +1,4 @@
-import warnings, sys, re, json, base64, os, tempfile, time, random
+import warnings, sys, re, json, base64, os, tempfile, time, random, subprocess, shutil
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 warnings.filterwarnings("ignore")
 
@@ -11,6 +11,49 @@ def emit_log(msg):
 
 def emit_result(obj):
     print("GAB_RESULT:" + json.dumps(obj), flush=True)
+
+def trim_video_blank(path):
+    try:
+        import av
+        import numpy as np
+        start = None
+        container = av.open(path)
+        try:
+            for frame in container.decode(video=0):
+                arr = frame.to_ndarray(format="rgb24")
+                small = arr[::24, ::24]
+                std = float(small.std())
+                colors = len(np.unique(small.reshape(-1, 3), axis=0))
+                if std > 4.0 or colors > 12:
+                    start = float(frame.time or 0.0)
+                    break
+        finally:
+            container.close()
+        if start is None:
+            return
+        trim = max(0.0, start - 0.35)
+        if trim < 0.5:
+            return
+        runtime_dir = os.environ.get("GAB_CAMOUFOX_RUNTIME") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime")
+        ffmpeg = os.path.join(runtime_dir, "ms-playwright", "ffmpeg-1011", "ffmpeg-win64.exe")
+        if not os.path.isfile(ffmpeg):
+            ffmpeg = shutil.which("ffmpeg") or ""
+        if not ffmpeg:
+            return
+        tmp = path + ".trim.webm"
+        subprocess.run([ffmpeg, "-y", "-i", path, "-ss", f"{trim:.2f}", "-c", "copy", tmp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+        if os.path.isfile(tmp) and os.path.getsize(tmp) > 1000:
+            check = av.open(tmp)
+            try:
+                next(check.decode(video=0))
+            finally:
+                check.close()
+            os.replace(tmp, path)
+            emit_log(f"Video trimmed: removed {trim:.1f}s blank intro ({os.path.basename(path)})")
+        elif os.path.isfile(tmp):
+            os.remove(tmp)
+    except Exception as e:
+        emit_log(f"Video trim skipped: {e}")
 
 _wmodel = None
 _MODEL_PATH = os.path.join(os.environ.get("GAB_CAMOUFOX_RUNTIME") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime"), "whisper-small.en")
@@ -130,9 +173,21 @@ def main(cfg_path):
             page_kwargs = {}
             if video_dir:
                 os.makedirs(video_dir, exist_ok=True)
+                vw, vh = 1280, 720
+                try:
+                    probe = browser.new_page()
+                    vp = probe.evaluate("({w: window.innerWidth, h: window.innerHeight})")
+                    vw = int(vp.get("w") or vw)
+                    vh = int(vp.get("h") or vh)
+                    try:
+                        probe.context.close()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
                 page_kwargs["record_video_dir"] = video_dir
-                page_kwargs["record_video_size"] = {"width": 1280, "height": 720}
-                emit_log(f"Recording video to: {video_dir}")
+                page_kwargs["record_video_size"] = {"width": vw, "height": vh}
+                emit_log(f"Recording video to: {video_dir} ({vw}x{vh})")
             page = browser.new_page(**page_kwargs) if page_kwargs else browser.new_page()
             ctx = page.context
             page.on("console", lambda msg: emit_log(msg.text) if "GAB_CLICK" in msg.text else None)
@@ -525,6 +580,15 @@ def main(cfg_path):
                 pass
         except Exception:
             pass
+        try:
+            if video_dir and os.path.isdir(video_dir):
+                for fn in sorted(os.listdir(video_dir)):
+                    if fn.lower().endswith(".webm"):
+                        p = os.path.join(video_dir, fn)
+                        if os.path.getsize(p) > 0:
+                            trim_video_blank(p)
+        except Exception as e:
+            emit_log(f"Video finalization skipped: {e}")
 
 if __name__ == "__main__":
     try:
