@@ -104,6 +104,7 @@ def main(cfg_path):
     browser_scan_check = bool(cfg.get("browserScanCheck"))
     solve_captcha_enabled = bool(cfg.get("solveCaptchaWithWhisper"))
     mark_ad = True
+    serp_scrolling = bool(cfg.get("serpScrolling", True))
     min_delay = float(cfg.get("minDelay") or 5)
     max_delay = float(cfg.get("maxDelay") or 10)
     if max_delay < min_delay:
@@ -178,15 +179,28 @@ def main(cfg_path):
                 pass
             emit_log(f"Reaching: {search_engine} | tz={result['timezone']} lang={result['locale']}")
 
+            page.wait_for_timeout(random.randint(1200, 2600))
             inp = page.wait_for_selector('textarea[name="q"], input[name="q"]', timeout=25000)
+            try:
+                ibox = inp.bounding_box()
+                if ibox:
+                    page.mouse.move(ibox["x"] + ibox["width"] * random.uniform(0.35, 0.65), ibox["y"] + ibox["height"] * 0.5, steps=random.randint(12, 22))
+                    page.wait_for_timeout(random.randint(400, 900))
+            except Exception:
+                pass
             inp.click()
-            page.keyboard.type(keyword, delay=80)
+            for ch in keyword:
+                page.keyboard.type(ch)
+                page.wait_for_timeout(random.randint(70, 170))
+                if random.random() < 0.12:
+                    page.wait_for_timeout(random.randint(200, 450))
+            page.wait_for_timeout(random.randint(700, 1600))
             page.keyboard.press("Enter")
             try:
                 page.wait_for_url(re.compile(r"/search|/sorry"), timeout=30000)
             except Exception:
                 pass
-            page.wait_for_timeout(3000)
+            page.wait_for_timeout(random.randint(2200, 3800))
             emit_log(f"Searching For: {keyword} | url={page.url[:110]}")
 
             if "/sorry" in page.url:
@@ -208,6 +222,27 @@ def main(cfg_path):
                 result["error"] = "Google sign-in wall"
                 emit_result(result)
                 return
+
+            if serp_scrolling:
+                try:
+                    emit_log("Browsing Google SERP before clicking...")
+                    page.wait_for_timeout(random.randint(1800, 3200))
+                    for _ in range(random.randint(2, 3)):
+                        try:
+                            vp = page.evaluate("({w: window.innerWidth, h: window.innerHeight})")
+                            page.mouse.move(vp.get("w", 1000) * random.uniform(0.35, 0.65), vp.get("h", 700) * random.uniform(0.35, 0.65), steps=random.randint(10, 20))
+                            page.mouse.wheel(0, random.randint(450, 900))
+                        except Exception:
+                            pass
+                        page.wait_for_timeout(random.randint(1600, 3000))
+                    try:
+                        page.mouse.wheel(0, -random.randint(250, 500))
+                    except Exception:
+                        pass
+                    page.wait_for_timeout(random.randint(1400, 2600))
+                    emit_log("Finished browsing Google SERP.")
+                except Exception as e:
+                    emit_log(f"SERP browsing skipped: {e}")
 
             try:
                 page.wait_for_function("() => [...document.querySelectorAll('div[data-text-ad]')].some(d => { const r=d.getBoundingClientRect(); const s=getComputedStyle(d); return r.width>0 && r.height>0 && s.display!=='none' && s.visibility!=='hidden' && s.opacity!=='0'; })", timeout=20000)
@@ -286,6 +321,7 @@ def main(cfg_path):
             try:
                 heading.evaluate("""(e) => { e.scrollIntoView({block:'center'}); e.style.outline='5px dashed #ff1744'; e.style.outlineOffset='3px'; e.style.background='rgba(255,235,59,0.45)'; const l=document.createElement('div'); l.className='gab-click-label'; l.textContent='CLICKING THIS LINK'; l.style.cssText='position:absolute;top:-26px;left:0;background:#ff1744;color:#fff;font-weight:bold;padding:3px 8px;z-index:100000;border-radius:4px;font-size:12px;'; if(getComputedStyle(e).position==='static') e.style.position='relative'; e.appendChild(l); }""")
                 page.wait_for_timeout(1500)
+                page.wait_for_timeout(random.randint(900, 2000))
             except Exception as e:
                 emit_log(f"Headline highlight failed (continuing): {e}")
 
@@ -427,13 +463,15 @@ def main(cfg_path):
                     }""")
                     if candidates:
                         chosen = candidates[0]
-                        info = ad_page.evaluate("""(href) => {
-                            const a = [...document.querySelectorAll('a[href]')].find(x => x.href === href);
+                        info = ad_page.evaluate("""({href, text}) => {
+                            const norm = (v) => (v || '').replace(/\\s+/g, ' ').trim();
+                            const a = [...document.querySelectorAll('a[href]')].find(x => x.href === href && norm(x.innerText).slice(0, 60) === text)
+                                || [...document.querySelectorAll('a[href]')].find(x => x.href === href);
                             if (!a) return null;
                             a.scrollIntoView({ block: 'center', inline: 'nearest' });
                             const r = a.getBoundingClientRect();
-                            return { x: r.x + r.width * 0.5, y: r.y + r.height * 0.5, text: (a.innerText || '').trim().slice(0, 60), href: a.href };
-                        }""", chosen["href"])
+                            return { x: r.x + r.width * 0.5, y: r.y + r.height * 0.5, text: norm(a.innerText).slice(0, 60), href: a.href };
+                        }""", {"href": chosen["href"], "text": chosen["text"]})
                         if info:
                             ad_page.wait_for_timeout(800)
                             before_pages = len(ctx.pages)

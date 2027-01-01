@@ -22,6 +22,7 @@ export interface CamoufoxRoundConfig {
     locale: string;
     browserScanCheck: boolean;
     solveCaptchaWithWhisper: boolean;
+    serpScrolling?: boolean;
     markAd?: boolean;
     minDelay?: number;
     maxDelay?: number;

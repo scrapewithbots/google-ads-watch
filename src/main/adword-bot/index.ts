@@ -753,6 +753,7 @@ export class GoogleAdwordBot {
       keywordSequence,
       noOfRound,
       proxyMode,
+      serpScrollingEnabled,
       targetAllWebsites
     } = BOT_SETTINGS;
 
@@ -897,6 +898,7 @@ export class GoogleAdwordBot {
           locale: geo.locale,
           browserScanCheck: browserScanCheckEnabled,
           solveCaptchaWithWhisper,
+          serpScrolling: serpScrollingEnabled,
           markAd: markAdEnabled,
           minDelay: MIN_DELAY,
           maxDelay: MAX_DELAY,
