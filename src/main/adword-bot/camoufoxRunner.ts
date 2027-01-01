@@ -1,9 +1,33 @@
-import { spawn } from 'child_process';
+import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { app } from 'electron';
+
+let activeChild: ChildProcess | null = null;
+let stopRequested = false;
+
+export const resetCamoufoxRunnerStop = () => {
+    stopRequested = false;
+};
+
+export const stopCamoufoxRunner = async (): Promise<boolean> => {
+    stopRequested = true;
+    const child = activeChild;
+    if (!child || !child.pid) return false;
+    try {
+        await new Promise<void>((resolve) => {
+            const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+            const done = () => resolve();
+            killer.on('close', done);
+            killer.on('error', done);
+            setTimeout(done, 3000);
+        });
+    } catch { /* ignore */ }
+    try { if (!child.killed) child.kill(); } catch { /* ignore */ }
+    return true;
+};
 
 export interface CamoufoxProxyConfig {
     type?: string;
@@ -119,6 +143,16 @@ export const runCamoufoxRound = (
             return;
         }
 
+        const stoppedResult = (): CamoufoxRoundResult => ({
+            status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,
+            aclkRequests: 0, conversionRequests: 0, totalTracked: 0, visibleAds: [],
+            browserScanVerdict: '', captchaSolved: false, userAgent: '', screenResolution: 'N/A',
+            timezone: '', locale: config.locale, error: 'Stopped by user',
+        });
+        if (stopRequested) {
+            finish(stoppedResult());
+            return;
+        }
         const python = resolvePythonExecutable();
         const script = resolveResourcePath('camoufox_runner.py');
         const spawnEnv: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8' };
@@ -126,10 +160,15 @@ export const runCamoufoxRound = (
         if (fs.existsSync(bundledPlaywrightBrowsers)) {
             spawnEnv.PLAYWRIGHT_BROWSERS_PATH = bundledPlaywrightBrowsers;
         }
+        if (stopRequested) {
+            finish(stoppedResult());
+            return;
+        }
         const child = spawn(python, [script, configPath], {
             env: spawnEnv,
             windowsHide: false,
         });
+        activeChild = child;
 
         let stdoutBuffer = '';
         const handleLine = (line: string) => {
@@ -169,6 +208,7 @@ export const runCamoufoxRound = (
 
         child.on('error', (error) => {
             clearTimeout(timer);
+            if (activeChild === child) activeChild = null;
             finish({
                 status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,
                 aclkRequests: 0, conversionRequests: 0, totalTracked: 0, visibleAds: [],
@@ -179,9 +219,12 @@ export const runCamoufoxRound = (
 
         child.on('close', () => {
             clearTimeout(timer);
+            if (activeChild === child) activeChild = null;
             if (stdoutBuffer.trim()) handleLine(stdoutBuffer);
             if (result) {
                 finish(result);
+            } else if (stopRequested) {
+                finish(stoppedResult());
             } else {
                 finish({
                     status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,

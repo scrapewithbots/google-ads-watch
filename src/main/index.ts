@@ -6,6 +6,7 @@ import log from 'electron-log';
 
 import { IClickStats, TBotServerEvents, TMainServerEvents, TSettingsType, TUIServerEvents} from'./types/types';
 import { GoogleAdwordBot } from './adword-bot';
+import { stopCamoufoxRunner } from './adword-bot/camoufoxRunner';
 import { GAB_Logger } from './logger/logs';
 import { GAB_Communicator } from './communicator/communicator';
 import { getDeviceId, getDiskSpace } from './helpers/helpers';
@@ -364,6 +365,7 @@ class MainApp {
           }
 
           this.logger.info("Starting Bot...");
+          gab.isStopped = false;
           this.comm.sendToBothWindows({
             type: "CONDITION",
             payload: "STARTING"
@@ -379,8 +381,7 @@ class MainApp {
               dialog.showErrorBox("Proxy Problem", err.message);
             }
           }
-          gab.isStopped = false;
-          if (config) {
+          if (config && !gab.isStopped) {
             try {
               await gab.runBot({ config }, this.b);
             } catch (error) {
@@ -401,8 +402,15 @@ class MainApp {
 
         case "STOP":
 
+          this.logger.warn("Stopping Bot...");
+          gab.isStopped = true;
+          await stopCamoufoxRunner();
           if (this.b.browser === null) {
-            this.logger.info("Bot is not running so can't stop it.");
+            this.logger.warn("Bot stopped.");
+            this.comm.sendToBothWindows({
+              type: "CONDITION",
+              payload: "IDLE"
+            });
             return;
           }
 
@@ -411,8 +419,6 @@ class MainApp {
             return;
           }
 
-          this.logger.warn("Stopping Bot.")
-          gab.isStopped = true;
           await this.b.browser.close();
           this.b.browser = null;
           this.comm.sendToBothWindows({

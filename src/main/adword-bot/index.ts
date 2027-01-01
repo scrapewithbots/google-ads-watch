@@ -17,7 +17,7 @@ import AdsWorkFlow from './AdsWorkflow';
 import { BotWorkFlow } from './BotWorkFlow';
 import { IProxy, IConfig } from './types';
 import { buildSessionProxy, lookupProxyGeo, pickPersona, resetAdCookies, resolveGeo } from './stealth';
-import { runCamoufoxRound } from './camoufoxRunner';
+import { runCamoufoxRound, resetCamoufoxRunnerStop } from './camoufoxRunner';
 import { GAB_Logger } from '../logger/logs';
 import { Delay } from './delay';
 import { GAB_Communicator } from '../communicator/communicator';
@@ -758,6 +758,7 @@ export class GoogleAdwordBot {
     } = BOT_SETTINGS;
 
     this.logger.table({ config });
+    resetCamoufoxRunnerStop();
     const campaignId = uuidv4();
     this.comm.sendToBothWindows({
       type: "STATISTICS",
@@ -921,18 +922,21 @@ export class GoogleAdwordBot {
         const isRetryableStatus = result.status === "blocked" || result.status === "signin_wall" || result.status === "error";
         if (isRetryableStatus) {
           const reason = result.error || result.status;
-          if (proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && !this.isStopped) {
+          if (this.isStopped) {
+            this.logger.warn("Stopped by user.");
+          } else if (proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES) {
             blockRetries++;
             this.logger.warn(`Camoufox round blocked/failed (${reason}). Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
             const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
             activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}retry${blockRetries}${Math.floor(Math.random() * 100000)}`);
             await sleep(reason.toLowerCase().includes("country mismatch") ? 2500 + blockRetries * 400 : 800 + blockRetries * 250);
             continue;
+          } else {
+            this.logger.error(`Camoufox round failed: ${reason}`);
+            currentRoundStats.clicked = false;
+            currentRoundStats.error = `Round Crashed! ${reason}`;
+            await saveStats(currentRoundStats);
           }
-          this.logger.error(`Camoufox round failed: ${reason}`);
-          currentRoundStats.clicked = false;
-          currentRoundStats.error = `Round Crashed! ${reason}`;
-          await saveStats(currentRoundStats);
         } else if (result.status === "no_ads") {
           this.logger.info(`No ${IS_PRODUCT_ADS ? "Product" : "Text"} Ads Found (Camoufox)`);
           currentRoundStats.clicked = false;
