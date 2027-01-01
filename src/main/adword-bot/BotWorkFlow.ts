@@ -79,7 +79,11 @@ export class BotWorkFlow {
 
     public async runBrowserScanCheck(): Promise<string> {
         this.logger.info("Running BrowserScan bot-detection check...");
-        await this.page.goto('https://www.browserscan.net/bot-detection', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        try {
+            await this.page.goto('https://www.browserscan.net/bot-detection', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        } catch (error) {
+            this.logger.warn(`BrowserScan navigation failed: ${(error as Error).message}`);
+        }
         let verdict = 'UNKNOWN';
         for (let i = 0; i < 30; i++) {
             await sleep(1000);

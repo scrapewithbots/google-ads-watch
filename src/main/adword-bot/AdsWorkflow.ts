@@ -71,61 +71,58 @@ export default class AdsWorkFlow {
         page.on('request', trackRequest);
         trackingBrowser.on('targetcreated', targetHandler);
 
-        if (this.IS_PRODUCT_ADS_WITH_MODERN_UI) {
-            const pageTarget = page.target(); //s
-            const browser = page.browser();
-            await humanClick(page, targetAd);
-            this.gabLog.info("Ad Clicked, Waiting For Tab To Be Stabilize.")
-            //browser.once('targetcreated', target => console.log("TARGET CREATED"));
-            //const newPagePromise = new Promise<Page>(x => browser.once('targetcreated', target => x(target.page())));
-            try {
-                await this.delay.wait(5);
-                //throw new Error("Artifical error")
-                await browser.waitForTarget(target => target.opener() === pageTarget);
-            } catch (error) {
-                const err = error as Error;
-                this.gabLog.error("Error while waiting for new target tab: " + err.message);
-                for (let i = 0; i < 8; i++) {
-                    await this.delay.wait(5);
-                    const pages = await browser.pages();
-                    this.gabLog.warn(`Attempt ${i} to find new tab. Total tabs: ${pages.length}.`);
-                    if (pages.length > 1) {
-                        this.gabLog.warn("New tab found.");
-                        break;
-                    }
-                }
-            }
-        }
-
-        else {
-            const adLinkElem = await getElementsByXpath(mainXpath, targetAd)
-            const adLinkHandle = adLinkElem[0];
-            const adLinkHref = await evaluateWrapper(adLinkHandle, `e => e.href`, "")
-            this.gabLog.info(`Ad Text: ${adLinkHref}`);
-            // this.gabLog.info(`Ad Link: ${await adLinkHandle.evaluate((e: any) => e.href)}`);
-            this.gabLog.info("Ad Clicked. Waiting For Navigation To Load.")
-            await humanClick(page, adLinkHandle);
-        }
-
-        const browser = page.browser();
         const serpUrl = page.url();
-        let adPage: Page | undefined;
-        const waitStart = Date.now();
-        while (Date.now() - waitStart < 30000) {
-            const pages = await browser.pages();
-            if (pages.length > 1) {
-                adPage = pages[1];
-                break;
+        const clickOnce = async () => {
+            if (this.IS_PRODUCT_ADS_WITH_MODERN_UI) {
+                const freshTarget = await getElementByXpath(targetAdXpath, page);
+                const pageTarget = page.target();
+                await humanClick(page, freshTarget);
+                this.gabLog.info("Ad Clicked, Waiting For Tab To Be Stabilize.");
+                try {
+                    await this.delay.wait(5);
+                    await trackingBrowser.waitForTarget(target => target.opener() === pageTarget);
+                } catch (error) {
+                    this.gabLog.error("Error while waiting for new target tab: " + (error as Error).message);
+                }
+            } else {
+                const freshTarget = await getElementByXpath(targetAdXpath, page);
+                const adLinkElem = await getElementsByXpath(mainXpath, freshTarget);
+                const adLinkHandle = adLinkElem[0];
+                const adLinkHref = await evaluateWrapper(adLinkHandle, `e => e.href`, "");
+                this.gabLog.info(`Ad Text: ${adLinkHref}`);
+                this.gabLog.info("Ad Clicked. Waiting For Navigation To Load.");
+                await humanClick(page, adLinkHandle);
             }
-            const currentUrl = page.url();
-            if (currentUrl !== serpUrl && !currentUrl.includes("google.com/search")) {
-                adPage = page;
-                break;
+        };
+        const waitForAdPage = async (timeoutMs: number): Promise<Page | undefined> => {
+            const waitStart = Date.now();
+            while (Date.now() - waitStart < timeoutMs) {
+                const pages = await trackingBrowser.pages();
+                if (pages.length > 1) {
+                    return pages[1];
+                }
+                const currentUrl = page.url();
+                if (currentUrl !== serpUrl && !currentUrl.includes("google.com/search")) {
+                    return page;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 400));
             }
-            await new Promise((resolve) => setTimeout(resolve, 400));
+            return undefined;
+        };
+
+        await clickOnce();
+        let adPage = await waitForAdPage(20000);
+        if (!adPage) {
+            this.gabLog.warn("Click did not navigate yet; retrying ad click once...");
+            try {
+                await clickOnce();
+            } catch (error) {
+                this.gabLog.warn("Retry click failed: " + (error as Error).message);
+            }
+            adPage = await waitForAdPage(30000);
         }
         if (!adPage) {
-            const pages = await browser.pages();
+            const pages = await trackingBrowser.pages();
             adPage = pages.length > 1 ? pages[1] : page;
         }
         const isNewTab = adPage !== page;
