@@ -157,6 +157,19 @@ export default function BotSettings() {
                 <legend>Browser Settings</legend>
                 <div className="controlsSection">
 
+                    <TextField
+                        name="browserEngine"
+                        select
+                        label="Browser Engine"
+                        value={botSettings.browserEngine || "chrome"}
+                        onChange={handleChange}
+                        helperText="select the browser engine used by the bot"
+                        variant="outlined"
+                    >
+                        <MenuItem value="chrome">Chrome</MenuItem>
+                        <MenuItem value="camoufox">Camoufox (Firefox)</MenuItem>
+                    </TextField>
+
                     <FormControlLabel
                         control={<Switch checked={botSettings.convertToEnglish} name="convertToEnglish" className={classes.toggle} onChange={handleChange2} />}
                         label={<span style={{ fontSize: '13px' }}>{"Convert To English"}</span>}

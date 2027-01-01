@@ -32,7 +32,9 @@ export interface IBotSettings {
     serpScrollingEnabled: boolean,
     browserBotDetectionEnabled: boolean,
     browserBotDetectionPages: string,
-    targetAllWebsites: boolean
+    targetAllWebsites: boolean,
+    browserEngine?: "chrome" | "camoufox",
+    markAd?: boolean
    // hmaLocation: typeof hmaLocationsList[number],
    // refreshHmaIP: boolean,
 }

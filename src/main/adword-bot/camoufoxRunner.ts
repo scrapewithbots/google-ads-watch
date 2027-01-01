@@ -1,0 +1,149 @@
+import { spawn } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { v4 as uuidv4 } from 'uuid';
+import { app } from 'electron';
+
+export interface CamoufoxProxyConfig {
+    type?: string;
+    host: string;
+    port: number;
+    username?: string;
+    password?: string;
+}
+
+export interface CamoufoxRoundConfig {
+    proxy?: CamoufoxProxyConfig | null;
+    searchEngine: string;
+    keyword: string;
+    websites: string[];
+    targetAllWebsites: boolean;
+    locale: string;
+    browserScanCheck: boolean;
+    solveCaptchaWithWhisper: boolean;
+    markAd?: boolean;
+}
+
+export interface CamoufoxRoundResult {
+    status: 'clicked' | 'no_ads' | 'no_target_ad' | 'blocked' | 'signin_wall' | 'error';
+    website: string;
+    landingUrl: string;
+    hasGclid: boolean;
+    aclkRequests: number;
+    conversionRequests: number;
+    totalTracked: number;
+    visibleAds: string[];
+    browserScanVerdict: string;
+    captchaSolved: boolean;
+    userAgent: string;
+    screenResolution: string;
+    timezone: string;
+    locale: string;
+    error: string;
+}
+
+function resolveRunnerScript(): string {
+    if (app.isPackaged) {
+        return app.getPath('exe').replace('google-adword-bot.exe', '')
+            + 'resources/app.asar.unpacked/resources/camoufox_runner.py';
+    }
+    return path.join(__dirname, '../../', 'resources', 'camoufox_runner.py');
+}
+
+export const runCamoufoxRound = (
+    config: CamoufoxRoundConfig,
+    onLog: (message: string) => void,
+    timeoutMs = 240000
+): Promise<CamoufoxRoundResult> => {
+    return new Promise((resolve) => {
+        const configPath = path.join(os.tmpdir(), `gab_camoufox_${uuidv4()}.json`);
+        let settled = false;
+        let result: CamoufoxRoundResult | null = null;
+        const finish = (value: CamoufoxRoundResult) => {
+            if (settled) return;
+            settled = true;
+            try { fs.unlinkSync(configPath); } catch { /* ignore */ }
+            resolve(value);
+        };
+        try {
+            fs.writeFileSync(configPath, JSON.stringify(config), 'utf8');
+        } catch (error) {
+            finish({
+                status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,
+                aclkRequests: 0, conversionRequests: 0, totalTracked: 0, visibleAds: [],
+                browserScanVerdict: '', captchaSolved: false, userAgent: '', screenResolution: 'N/A',
+                timezone: '', locale: config.locale, error: `Failed to write runner config: ${(error as Error).message}`,
+            });
+            return;
+        }
+
+        const python = process.env.GAB_PYTHON || 'python';
+        const script = resolveRunnerScript();
+        const child = spawn(python, [script, configPath], {
+            env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+            windowsHide: true,
+        });
+
+        let stdoutBuffer = '';
+        const handleLine = (line: string) => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            if (trimmed.startsWith('GAB_LOG:')) {
+                onLog(trimmed.slice('GAB_LOG:'.length));
+            } else if (trimmed.startsWith('GAB_RESULT:')) {
+                try {
+                    result = JSON.parse(trimmed.slice('GAB_RESULT:'.length)) as CamoufoxRoundResult;
+                } catch (error) {
+                    onLog(`Failed to parse Camoufox result: ${(error as Error).message}`);
+                }
+            } else {
+                onLog(trimmed);
+            }
+        };
+
+        child.stdout.on('data', (chunk: Buffer) => {
+            stdoutBuffer += chunk.toString('utf8');
+            let idx: number;
+            while ((idx = stdoutBuffer.indexOf('\n')) >= 0) {
+                const line = stdoutBuffer.slice(0, idx);
+                stdoutBuffer = stdoutBuffer.slice(idx + 1);
+                handleLine(line);
+            }
+        });
+        child.stderr.on('data', (chunk: Buffer) => {
+            const text = chunk.toString('utf8').trim();
+            if (text) onLog(`[camoufox stderr] ${text.slice(0, 400)}`);
+        });
+
+        const timer = setTimeout(() => {
+            onLog('Camoufox runner timed out; killing process.');
+            try { child.kill(); } catch { /* ignore */ }
+        }, timeoutMs);
+
+        child.on('error', (error) => {
+            clearTimeout(timer);
+            finish({
+                status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,
+                aclkRequests: 0, conversionRequests: 0, totalTracked: 0, visibleAds: [],
+                browserScanVerdict: '', captchaSolved: false, userAgent: '', screenResolution: 'N/A',
+                timezone: '', locale: config.locale, error: `Failed to start Camoufox runner: ${error.message}`,
+            });
+        });
+
+        child.on('close', () => {
+            clearTimeout(timer);
+            if (stdoutBuffer.trim()) handleLine(stdoutBuffer);
+            if (result) {
+                finish(result);
+            } else {
+                finish({
+                    status: 'error', website: 'N/A', landingUrl: '', hasGclid: false,
+                    aclkRequests: 0, conversionRequests: 0, totalTracked: 0, visibleAds: [],
+                    browserScanVerdict: '', captchaSolved: false, userAgent: '', screenResolution: 'N/A',
+                    timezone: '', locale: config.locale, error: 'Camoufox runner produced no result',
+                });
+            }
+        });
+    });
+};

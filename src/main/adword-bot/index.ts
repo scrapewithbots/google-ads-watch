@@ -17,6 +17,7 @@ import AdsWorkFlow from './AdsWorkflow';
 import { BotWorkFlow } from './BotWorkFlow';
 import { IProxy, IConfig } from './types';
 import { buildSessionProxy, lookupProxyGeo, pickPersona, resetAdCookies, resolveGeo } from './stealth';
+import { runCamoufoxRound } from './camoufoxRunner';
 import { GAB_Logger } from '../logger/logs';
 import { Delay } from './delay';
 import { GAB_Communicator } from '../communicator/communicator';
@@ -178,6 +179,12 @@ export class GoogleAdwordBot {
       targetAllWebsites
       // browserBotDetectionPages, browserBotDetectionEnabled 
     } = BOT_SETTINGS;
+
+    const browserEngine = String((BOT_SETTINGS as any).browserEngine || "chrome").toLowerCase();
+    if (browserEngine === "camoufox") {
+      await this.runCamoufoxCampaign(config);
+      return;
+    }
 
     this.logger.table({ config })
     const campaignId = uuidv4();
@@ -729,6 +736,253 @@ export class GoogleAdwordBot {
     this.logger.info("All Rounds Completed.");
     //DEBUG
     //await delay.wait(1600);
+  }
+
+  private runCamoufoxCampaign = async (config: IConfig) => {
+    const {
+      KEYWORDS,
+      GOOGLE_URL,
+      PROXIES,
+      WEBSITES,
+      BOT_SETTINGS
+    } = config;
+    const {
+      minSeconds: MIN_DELAY,
+      maxSeconds: MAX_DELAY,
+      shoppingAds: IS_PRODUCT_ADS,
+      keywordSequence,
+      noOfRound,
+      proxyMode,
+      targetAllWebsites
+    } = BOT_SETTINGS;
+
+    this.logger.table({ config });
+    const campaignId = uuidv4();
+    this.comm.sendToBothWindows({
+      type: "STATISTICS",
+      payload: { statType: "CAMPAIGN_ID", statValue: campaignId }
+    });
+    this.logger.success(`%cBrowser Engine: %cCamoufox`);
+    this.logger.success(`%cTotal No of Rounds: %c${noOfRound}`);
+    this.logger.success(`%cTotal No of Keywords: %c${KEYWORDS.length}`);
+    this.logger.success(`%cKeyword Sequence: %c${keywordSequence}`);
+    this.logger.success(`%cShopping Ads: %c${IS_PRODUCT_ADS}`);
+    this.logger.info(`Google URL: ${GOOGLE_URL}`);
+
+    const delay = new Delay();
+    const solveCaptchaWithWhisper = (BOT_SETTINGS as any).solveCaptchaWithWhisper === true || process.env.GAB_WHISPER_CAPTCHA === "1";
+    const browserScanCheckEnabled = (BOT_SETTINGS as any).browserScanCheck === true || process.env.GAB_BROWSERSCAN_CHECK === "1";
+    const markAdEnabled = (BOT_SETTINGS as any).markAd === true || process.env.GAB_CAMOUFOX_MARK_AD === "1";
+    const cooldownMin = Number((BOT_SETTINGS as any).cooldownMinSeconds ?? 0);
+    const cooldownMax = Number((BOT_SETTINGS as any).cooldownMaxSeconds ?? 0);
+
+    if (proxyMode === "Proxy") {
+      let preflightOk = false;
+      for (const proxy of PROXIES) {
+        const geo = await lookupProxyGeo(proxy);
+        if (geo && geo.query) {
+          preflightOk = true;
+          this.logger.info(`Proxy preflight OK: ${geo.query} (${geo.countryCode || "?"}) ${geo.timezone || ""}`);
+          break;
+        }
+      }
+      if (!preflightOk) {
+        throw new Error("Proxy is empty, unreachable, or out of traffic. Please add or refill your proxies in the Proxies screen before starting.");
+      }
+    }
+
+    const campaignSession = `gabcf${campaignId.replace(/-/g, '').slice(0, 10)}`;
+    const MAX_BLOCK_RETRIES = 12;
+    let activeProxy: IProxy | null = null;
+    let blockRetries = 0;
+    let i = 1;
+
+    const saveStats = async (stats: any) => {
+      try {
+        this.logger.table({ Round_Stats: stats });
+        const clickStat = await ClickStats.create(stats);
+        this.comm.sendToBotMainWindow({
+          type: "CLICK_STATS",
+          payload: { clickStats: [clickStat.toJSON()] }
+        });
+        this.logger.info("Successfully saved stats.");
+      } catch (error) {
+        log.error(error);
+        this.logger.warn(`Failed to save click stats: \nReason: ${(error as Error).message}`);
+      }
+    };
+
+    while (i <= noOfRound) {
+      if (this.isStopped === true) break;
+
+      const currentRoundStats: any = {
+        campaignId,
+        roundNo: i,
+        website: "N/A",
+        keyword: "N/A",
+        clicked: false,
+        proxy: "N/A",
+        userAgent: "N/A",
+        screenResolution: "N/A",
+        isProductAds: IS_PRODUCT_ADS,
+        error: "None",
+        date: new Date()
+      };
+
+      try {
+        this.logger.warn(`Starting Round: ${i}`);
+        this.comm.sendToBothWindows({ type: "STATISTICS", payload: { statType: "ROUND_NO", statValue: i } });
+        this.comm.sendToBothWindows({ type: "STATISTICS", payload: { statType: "TOTAL_ROUNDS", statValue: noOfRound } });
+
+        if (!activeProxy) {
+          const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
+          activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}s${Math.floor(Math.random() * 100000)}`);
+        }
+        let PROXY: IProxy | null = null;
+        if (proxyMode === "Proxy") {
+          PROXY = activeProxy;
+          currentRoundStats.proxy = `${PROXY.type}://${PROXY.host}:${PROXY.port}`;
+          this.logger.warn("Using proxy mode.");
+          this.logger.table({ SELECTED_PROXY: PROXY });
+        } else if (proxyMode === "HMA") {
+          this.logger.warn("Using HMA mode.");
+          currentRoundStats.proxy = "HMA";
+          this.logger.info("Running HMA IP Refresh Procedure...");
+          await handleHMAProcedure();
+          this.logger.info("HMA IP Refreshed!");
+        } else {
+          this.logger.warn("Using no proxy mode.");
+          currentRoundStats.proxy = "None";
+        }
+
+        const proxyGeo = proxyMode === "Proxy" && PROXY ? await lookupProxyGeo(PROXY) : null;
+        if (proxyGeo) {
+          this.logger.info(`Proxy exit: ${proxyGeo.query} (${proxyGeo.countryCode || proxyGeo.country || "?"}) tz=${proxyGeo.timezone || "?"} isp=${proxyGeo.isp || "?"}`);
+        }
+        const expectedCountryMatch = (PROXY?.username || "").match(/__cr\.([a-zA-Z]{2})/);
+        const expectedCountry = expectedCountryMatch ? expectedCountryMatch[1].toUpperCase() : "";
+        if (proxyMode === "Proxy" && proxyGeo?.countryCode && expectedCountry && proxyGeo.countryCode.toUpperCase() !== expectedCountry) {
+          throw new Error(`Proxy exit country mismatch: expected ${expectedCountry} got ${proxyGeo.countryCode}`);
+        }
+        const geo = resolveGeo(proxyMode === "Proxy" && PROXY ? PROXY : undefined, BOT_SETTINGS, proxyGeo);
+
+        let KEYWORD = "";
+        if (keywordSequence === "Randomize") {
+          KEYWORD = KEYWORDS[randomNum(0, KEYWORDS.length - 1)];
+        } else if (keywordSequence === "Sequential") {
+          KEYWORD = KEYWORDS[i % KEYWORDS.length];
+        } else throw new Error("Invalid Keyword Sequence Option.");
+        currentRoundStats.keyword = KEYWORD;
+        this.logger.info(`Selected Keyword: ${KEYWORD}`);
+        this.comm.sendToBotMainWindow({
+          type: "STATISTICS",
+          payload: { statType: "KEYWORD", statValue: KEYWORD }
+        });
+
+        this.comm.sendToBothWindows({ type: "CONDITION", payload: "RUNNING" });
+
+        const result = await runCamoufoxRound({
+          proxy: PROXY ? {
+            type: PROXY.type,
+            host: PROXY.host,
+            port: PROXY.port,
+            username: PROXY.username,
+            password: PROXY.password
+          } : null,
+          searchEngine: GOOGLE_URL,
+          keyword: KEYWORD,
+          websites: WEBSITES,
+          targetAllWebsites,
+          locale: geo.locale,
+          browserScanCheck: browserScanCheckEnabled,
+          solveCaptchaWithWhisper,
+          markAd: markAdEnabled
+        }, (message) => {
+          if (message.startsWith("CLICK_TRACKING")) {
+            this.logger.success(`Camoufox ${message}`);
+          } else {
+            this.logger.info(`[Camoufox] ${message}`);
+          }
+        });
+
+        if (result.userAgent) currentRoundStats.userAgent = result.userAgent;
+        if (result.screenResolution && result.screenResolution !== "N/A") currentRoundStats.screenResolution = result.screenResolution;
+        if (result.browserScanVerdict) this.logger.info(`BrowserScan verdict: ${result.browserScanVerdict}`);
+        this.logger.info(`Camoufox exit info: tz=${result.timezone || "?"} lang=${result.locale || "?"} visibleAds=${result.visibleAds?.length || 0}`);
+
+        const isRetryableStatus = result.status === "blocked" || result.status === "signin_wall" || result.status === "error";
+        if (isRetryableStatus) {
+          const reason = result.error || result.status;
+          if (proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && !this.isStopped) {
+            blockRetries++;
+            this.logger.warn(`Camoufox round blocked/failed (${reason}). Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
+            const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
+            activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}retry${blockRetries}${Math.floor(Math.random() * 100000)}`);
+            await sleep(reason.toLowerCase().includes("country mismatch") ? 2500 + blockRetries * 400 : 800 + blockRetries * 250);
+            continue;
+          }
+          this.logger.error(`Camoufox round failed: ${reason}`);
+          currentRoundStats.clicked = false;
+          currentRoundStats.error = `Round Crashed! ${reason}`;
+          await saveStats(currentRoundStats);
+        } else if (result.status === "no_ads") {
+          this.logger.info(`No ${IS_PRODUCT_ADS ? "Product" : "Text"} Ads Found (Camoufox)`);
+          currentRoundStats.clicked = false;
+          currentRoundStats.error = "0 Page ADs";
+          await saveStats(currentRoundStats);
+        } else if (result.status === "no_target_ad") {
+          this.logger.info(`Website ${result.website} doesn't have ads (Camoufox).`);
+          currentRoundStats.website = result.website || (WEBSITES[0] || "N/A");
+          currentRoundStats.clicked = false;
+          currentRoundStats.error = "0 ADs Found For This Website.";
+          await saveStats(currentRoundStats);
+        } else if (result.status === "clicked") {
+          currentRoundStats.website = result.website;
+          currentRoundStats.clicked = true;
+          currentRoundStats.error = "None";
+          this.logger.info(`Successfully Clicked Ad: ${result.website}`);
+          this.logger.info(`Camoufox click URL: ${result.landingUrl}`);
+          this.logger.info(`Camoufox click tracking: hasGclid=${result.hasGclid} aclk=${result.aclkRequests} conversion=${result.conversionRequests} total=${result.totalTracked}`);
+          await delay.wait(randomNum(MIN_DELAY, MAX_DELAY));
+          await saveStats(currentRoundStats);
+        }
+
+        this.logger.info(`Round ${i} Completed.`);
+      } catch (error) {
+        const err = error as Error;
+        const errMsg = err.message || "";
+        const isRetryable = /blocked by google|blocked with error code|blocked without error code|unusual traffic|\/sorry|not a robot|country mismatch|timeout|waiting failed|err_|net::/i.test(errMsg);
+        if (isRetryable && proxyMode === "Proxy" && blockRetries < MAX_BLOCK_RETRIES && this.isStopped === false) {
+          blockRetries++;
+          this.logger.warn(`Camoufox error (${errMsg}). Rotating proxy session and retrying (${blockRetries}/${MAX_BLOCK_RETRIES})...`);
+          const baseProxy = PROXIES[randomNum(0, PROXIES.length - 1)];
+          activeProxy = buildSessionProxy(baseProxy, `${campaignSession}r${i}retry${blockRetries}${Math.floor(Math.random() * 100000)}`);
+          await sleep(errMsg.toLowerCase().includes('country mismatch') ? 2500 + blockRetries * 400 : 800 + blockRetries * 250);
+          continue;
+        }
+        if (this.isStopped === false) {
+          log.error(error);
+          this.logger.error(`Error in round ${i}: \nReason: ${err.message}`);
+          currentRoundStats.clicked = false;
+          currentRoundStats.error = `Round Crashed! ${err.message}`;
+          await saveStats(currentRoundStats);
+        } else {
+          this.logger.warn("Gracefully stopped.");
+        }
+      }
+
+      await this.updateDiskSpace();
+      blockRetries = 0;
+      activeProxy = null;
+      i++;
+      if (i <= noOfRound && !this.isStopped && Number.isFinite(cooldownMax) && cooldownMax > 0) {
+        const cdSeconds = randomNum(Math.max(0, cooldownMin), Math.max(cooldownMin, cooldownMax));
+        this.logger.info(`Cooldown: waiting ${cdSeconds} seconds before next round...`);
+        await delay.wait(cdSeconds);
+      }
+    }
+
+    this.logger.info("All Rounds Completed.");
   }
 
   async cleanDirectory() {
