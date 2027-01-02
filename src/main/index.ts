@@ -7,7 +7,7 @@ import log from 'electron-log';
 import { IClickStats, TBotServerEvents, TMainServerEvents, TSettingsType, TUIServerEvents} from'./types/types';
 import { GoogleAdwordBot } from './adword-bot';
 import { stopCamoufoxRunner } from './adword-bot/camoufoxRunner';
-import { isLicenseValid, validateLicenseKey, activateLicenseMachine } from './license';
+import { isLicenseValid, validateLicenseKey, activateLicenseMachine, getLicenseState } from './license';
 import { GAB_Logger } from './logger/logs';
 import { GAB_Communicator } from './communicator/communicator';
 import { getDeviceId, getDiskSpace } from './helpers/helpers';
@@ -386,13 +386,30 @@ class MainApp {
             return;
           }
 
-          if (app.isPackaged && !isLicenseValid()) {
-            this.logger.error("License is not validated. Please validate your license before starting the bot.");
-            this.comm.sendToBothWindows({
-              type: "CONDITION",
-              payload: "IDLE"
-            });
-            return;
+          if (app.isPackaged) {
+            const licenseState = getLicenseState();
+            if (!licenseState.key || !isLicenseValid()) {
+              this.logger.error("License is not validated. Please validate your license before starting the bot.");
+              this.comm.sendToBothWindows({
+                type: "CONDITION",
+                payload: "IDLE"
+              });
+              return;
+            }
+            const validation = await validateLicenseKey(licenseState.key);
+            if (!validation.valid || !isLicenseValid()) {
+              const reason = validation.error || validation.response?.meta?.detail || validation.response?.meta?.code || "License is no longer valid.";
+              this.logger.error(`License validation failed: ${reason}`);
+              this.comm.sendToBothWindows({
+                type: "LICENSE_STATUS",
+                payload: { valid: false, message: reason, response: validation.response }
+              });
+              this.comm.sendToBothWindows({
+                type: "CONDITION",
+                payload: "IDLE"
+              });
+              return;
+            }
           }
 
           this.logger.info("Starting Bot...");
@@ -482,6 +499,38 @@ class MainApp {
       await handleBotEvent(name);
     });
 
+    if (app.isPackaged) {
+      const stopForInvalidLicense = async (reason: string) => {
+        this.logger.warn(`License check failed: ${reason}. Stopping the bot and locking the app.`);
+        gab.isStopped = true;
+        await stopCamoufoxRunner();
+        if (this.b.browser) {
+          try { await this.b.browser.close(); } catch { /* ignore */ }
+          this.b.browser = null;
+        }
+        this.comm.sendToBothWindows({ type: "CONDITION", payload: "IDLE" });
+        this.comm.sendToBothWindows({
+          type: "LICENSE_STATUS",
+          payload: { valid: false, message: reason }
+        });
+      };
+
+      const runLicenseCheck = async () => {
+        const state = getLicenseState();
+        if (!state.key || !isLicenseValid()) return;
+        const result = await validateLicenseKey(state.key);
+        if (isLicenseValid()) return;
+        const reason = result.error || result.response?.meta?.detail || result.response?.meta?.code || "License is no longer valid.";
+        await stopForInvalidLicense(reason);
+      };
+
+      const envInterval = Number(process.env.GAB_LICENSE_CHECK_MS);
+      const checkIntervalMs = Number.isFinite(envInterval) && envInterval >= 10000
+        ? Math.min(300000, envInterval)
+        : 300000;
+      const licenseMonitor = setInterval(runLicenseCheck, checkIntervalMs);
+      app.once('before-quit', () => clearInterval(licenseMonitor));
+    }
   }
 
   listenUIEvents = (mainWindow: BrowserWindow, logWindow: BrowserWindow) => {

@@ -9,19 +9,28 @@ interface LicenseState {
     valid: boolean;
     key: string;
     lastValidatedAt: number;
+    expiresAt: number | null;
     response: any;
 }
+
+const OFFLINE_GRACE_MS = 24 * 60 * 60 * 1000;
 
 const licenseState: LicenseState = {
     valid: false,
     key: '',
     lastValidatedAt: 0,
+    expiresAt: null,
     response: null,
 };
 
 export const isLicenseValid = (): boolean => {
     if (!app.isPackaged) return true;
-    return licenseState.valid;
+    if (!licenseState.valid) return false;
+    if (licenseState.expiresAt && Date.now() >= licenseState.expiresAt) {
+        licenseState.valid = false;
+        return false;
+    }
+    return true;
 };
 
 export const getLicenseState = () => ({ ...licenseState });
@@ -99,22 +108,31 @@ export const validateLicenseKey = async (licenseKey: string) => {
             }
         }
 
+        const expiryRaw = data?.data?.attributes?.expiry;
+        const expiryMs = expiryRaw ? Date.parse(String(expiryRaw)) : NaN;
+        const expiresAt = Number.isFinite(expiryMs) ? expiryMs : null;
+        const notExpired = !(expiresAt && Date.now() >= expiresAt);
+        valid = valid && notExpired;
         licenseState.valid = valid;
         licenseState.key = key;
         licenseState.lastValidatedAt = Date.now();
+        licenseState.expiresAt = expiresAt;
         licenseState.response = data;
         if (!data) {
             return { valid: false, response: null, error: `License validation failed (HTTP ${status}).` };
         }
         return { valid, response: data };
     } catch (error) {
-        licenseState.valid = false;
-        licenseState.lastValidatedAt = Date.now();
-        licenseState.response = null;
+        const lastValid = licenseState.valid && licenseState.key === key
+            && licenseState.lastValidatedAt > 0
+            && (Date.now() - licenseState.lastValidatedAt) < OFFLINE_GRACE_MS;
+        if (!lastValid) {
+            licenseState.valid = false;
+        }
         const message = (error as Error).name === 'AbortError'
             ? 'License validation timed out. Check your internet connection.'
             : `License validation failed: ${(error as Error).message}`;
-        return { valid: false, response: null, error: message };
+        return { valid: lastValid, response: lastValid ? licenseState.response : null, error: message, networkError: true };
     }
 };
 

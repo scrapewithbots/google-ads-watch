@@ -1,6 +1,7 @@
 import { DiskSpace } from 'check-disk-space';
 import React, { useContext, useState, useEffect, useMemo } from 'react'
 import { TCondition, TBotClientEvents, TBotServerEvents, IClickStats } from "./types";
+import { useSettings } from "../SettingsContext";
 
 interface IBot {
     condition: TCondition;
@@ -45,6 +46,7 @@ const BotProvider = ({ children }: any) => {
     const [machineID, setMachineID] = useState<string>("");
 
     const localApi = window.localApi;
+    const { setLicenseActivated } = useSettings();
 
     const sendBotDataToServer = (event: TBotServerEvents) => {
         localApi.send("BOT", event);
@@ -166,6 +168,15 @@ const BotProvider = ({ children }: any) => {
                                 totalRounds: event.payload.statValue,
                             }));
                             break;
+                    }
+                    break;
+
+                case "LICENSE_STATUS":
+                    if (event.payload.valid) {
+                        setLicenseActivated(true);
+                    } else {
+                        setLicenseActivated(false);
+                        setConditon("IDLE");
                     }
                     break;
 

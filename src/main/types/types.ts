@@ -29,6 +29,13 @@ export type TBotClientEvents = {
         clickStats: IClickStats[]
     }
 } | {
+    type: "LICENSE_STATUS",
+    payload: {
+        valid: boolean,
+        message?: string,
+        response?: any
+    }
+} | {
     type: "INIT_DATA"
     payload: {
         dataType: "BOT_VERSION"
