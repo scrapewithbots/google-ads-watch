@@ -6,4 +6,4 @@ export type TUIServerEvents = {
     action: "MINIMIZE" | "MAXIMIZE" | "CLOSE"
 }
 
-export type TChannels = "MAIN" | "GET_SETTINGS" | "SAVE_SETTINGS" | "BOT" | "WINDOW_LOADED" | "UI";
+export type TChannels = "MAIN" | "GET_SETTINGS" | "SAVE_SETTINGS" | "BOT" | "WINDOW_LOADED" | "UI" | "LICENSE";

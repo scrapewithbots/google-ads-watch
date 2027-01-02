@@ -13,6 +13,7 @@ import Titlebar from './components/titlebar/Titlebar';
 import Sidebar from './components/sidebar/Sidebar';
 import MainScreensContainer from './components/mainscreens/MainScreensContainer';
 import LogsScreen from './components/logs/Logs';
+import LicenseScreen from './components/LicenseScreen/LicenseScreen';
 import { MainProvider } from './components/Contexts/MainContext';
 
 const RouterManagerDev = () => {
@@ -57,13 +58,15 @@ function App() {
 }
 
 const Application = () => {
-  const { settingsLoaded } = useSettings();
+  const { settingsLoaded, licenseActivated } = useSettings();
   React.useEffect(() => {
     console.log("Settings Loaded.");
   }, [settingsLoaded]);
 
   if (!settingsLoaded)
     return <LoadingScreen />;
+  else if (!licenseActivated)
+    return <LicenseScreen />;
   else
     return <GABScreen />;
 }

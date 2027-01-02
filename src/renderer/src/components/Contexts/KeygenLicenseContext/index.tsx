@@ -7,7 +7,7 @@ interface IKeygenLicense {
 }
 
 const KEYGEN_ACCOUNT_ID = '77316037-4e03-4c00-ba56-c70f7da09323'
-const KEYGEN_PRODUCT_ID = 'db4a727b-32f1-42f6-82ce-66a906be9123'
+const KEYGEN_PRODUCT_ID = '4acb5e84-b722-49cf-b108-5bfd08d0ccac'
 
 const KeygenLicenseContext = React.createContext<IKeygenLicense>({} as IKeygenLicense);
 

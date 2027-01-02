@@ -7,6 +7,7 @@ import log from 'electron-log';
 import { IClickStats, TBotServerEvents, TMainServerEvents, TSettingsType, TUIServerEvents} from'./types/types';
 import { GoogleAdwordBot } from './adword-bot';
 import { stopCamoufoxRunner } from './adword-bot/camoufoxRunner';
+import { isLicenseValid, validateLicenseKey, activateLicenseMachine } from './license';
 import { GAB_Logger } from './logger/logs';
 import { GAB_Communicator } from './communicator/communicator';
 import { getDeviceId, getDiskSpace } from './helpers/helpers';
@@ -296,6 +297,27 @@ class MainApp {
       settings.set(name, data);
     });
 
+    ipcMain.on("LICENSE", async (event, payload: any) => {
+      const reply = (data: any) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("LICENSE", { requestId: payload?.requestId, ...data });
+        }
+      };
+      try {
+        if (payload?.action === "VALIDATE") {
+          const result = await validateLicenseKey(payload.licenseKey);
+          reply({ action: "VALIDATE", ...result });
+        } else if (payload?.action === "ACTIVATE") {
+          const result = await activateLicenseMachine(payload.activationCode, payload.licenseId);
+          reply({ action: "ACTIVATE", ...result });
+        } else {
+          reply({ error: "Unknown license action." });
+        }
+      } catch (error) {
+        reply({ error: (error as Error).message || "License request failed." });
+      }
+    });
+
     ipcMain.on("MAIN", (_, event: TMainServerEvents) => {
       switch (event.type) {
 
@@ -361,6 +383,15 @@ class MainApp {
 
           if (this.b.browser !== null) {
             this.logger.info("Browser already running!");
+            return;
+          }
+
+          if (app.isPackaged && !isLicenseValid()) {
+            this.logger.error("License is not validated. Please validate your license before starting the bot.");
+            this.comm.sendToBothWindows({
+              type: "CONDITION",
+              payload: "IDLE"
+            });
             return;
           }
 

@@ -7,21 +7,34 @@ import ArrowCircleRightIcon from '@mui/icons-material/ArrowCircleRight';
 import './LicenseContainer.scss'
 import { useSettings } from '../Contexts/SettingsContext';
 import { KeygenLicenseObject } from '../Contexts/KeygenLicenseContext/types';
-import { KEYGEN_ACCOUNT_ID, KEYGEN_PRODUCT_ID, useKeygenLicense } from '../Contexts/KeygenLicenseContext';
-import { useBot } from '../Contexts/BotContext';
-import { useMain } from '../Contexts/MainContext';
+import { useKeygenLicense } from '../Contexts/KeygenLicenseContext';
 
 export default function LicenseScreen() {
 
     const { keygenLicense, setKeygenLicense } = useKeygenLicense()
     const { licenseActivated, setLicenseActivated, licenseDetails, setLicenseDetails } = useSettings()
-    const { machineID } = useBot()
-    const { sendMainDataToServer } = useMain()
 
     const [activationCode, setActivationCode] = useState('')
     const [isRequestingValidation, setIsRequestingValidation] = useState(false)
     const [isRequestingActivation, setIsRequestingActivation] = useState(false);
     const [licenseMessage, setlicenseMessage] = useState('License Not Validated.');
+
+    const requestLicense = (payload: any) => new Promise<any>((resolve, reject) => {
+        const localApi = window.localApi;
+        const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const timer = setTimeout(() => {
+            localApi.off("LICENSE", handler);
+            reject(new Error("License request timed out."));
+        }, 20000);
+        const handler = (message: any) => {
+            if (!message || message.requestId !== requestId) return;
+            clearTimeout(timer);
+            localApi.off("LICENSE", handler);
+            resolve(message);
+        };
+        localApi.on("LICENSE", handler);
+        localApi.send("LICENSE", { requestId, ...payload });
+    });
 
     useEffect(() => {
         if (licenseDetails.licenseKey === "") return;
@@ -40,33 +53,19 @@ export default function LicenseScreen() {
                 setlicenseMessage(`Development Mode. Done!`);
                 return;
             }
-            const response = await fetch(`https://api.keygen.sh/v1/accounts/${KEYGEN_ACCOUNT_ID}/licenses/actions/validate-key`, {
-                method: 'POST',
-                headers: {
-                    'content-type': 'application/json',
-                    accept: 'application/json',
-                },
-                body: JSON.stringify({
-                    meta: {
-                        scope: {
-                            product: KEYGEN_PRODUCT_ID,
-                            fingerprint: machineID
-                        },
-                        key: licenseDetails.licenseKey
-                    }
-                }),
+            const response = await requestLicense({
+                action: "VALIDATE",
+                licenseKey: licenseDetails.licenseKey
             });
-
-            const keygenResponse = await response.json() as KeygenLicenseObject;
+            if (response.error) {
+                throw new Error(response.error);
+            }
+            const keygenResponse = (response.response || {}) as KeygenLicenseObject;
             setKeygenLicense(keygenResponse);
             console.log(keygenResponse);
 
-            if (keygenResponse.meta.valid) {
+            if (response.valid && keygenResponse.meta?.valid) {
                 setlicenseMessage("License is valid.");
-                sendMainDataToServer({
-                    type: "LICENSE_VALIDATED",
-                    payload: { licenseKey: licenseDetails.licenseKey }
-                });
                 const countDown10Seconds = 10;
                 let countDown = countDown10Seconds;
                 const countDownInterval = setInterval(() => {
@@ -81,7 +80,7 @@ export default function LicenseScreen() {
                 }, 1000);
             } else {
                 setLicenseActivated(false);
-                setlicenseMessage("License is invalid.");
+                setlicenseMessage(keygenResponse?.meta?.detail || "License is invalid.");
             }
         }
         catch (err) {
@@ -98,38 +97,22 @@ export default function LicenseScreen() {
         try {
             console.log("Activating license...");
             setIsRequestingActivation(true);
-            const activation = await fetch(`https://api.keygen.sh/v1/accounts/${KEYGEN_ACCOUNT_ID}/machines`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${activationCode}`,
-                    'Content-Type': 'application/vnd.api+json',
-                    'Accept': 'application/vnd.api+json'
-                },
-                body: JSON.stringify({
-                    data: {
-                        type: 'machines',
-                        attributes: {
-                            fingerprint: machineID
-                        },
-                        relationships: {
-                            license: {
-                                data: { type: 'licenses', id: keygenLicense.data.id }
-                            }
-                        }
-                    }
-                })
-            })
+            const activation = await requestLicense({
+                action: "ACTIVATE",
+                activationCode,
+                licenseId: keygenLicense?.data?.id
+            });
+            console.log(activation);
 
-            const { data: machines, errors } = await activation.json()
-            console.log(machines)
-
-            if (errors) {
-                console.log(errors)
-                return setlicenseMessage('Error activating license! ' + errors?.map((e: any) => e.detail).join(', '))
+            if (activation.error) {
+                return setlicenseMessage('Error activating license! ' + activation.error);
+            }
+            if (!activation.ok) {
+                return setlicenseMessage('Error activating license! ' + (activation.error || 'Unknown error'));
             }
 
             setlicenseMessage('License activated!');
-            validateLicense();
+            await validateLicense();
         }
         catch (err) {
             const error = err as Error;
@@ -234,7 +217,11 @@ export default function LicenseScreen() {
                                 }
                             </div>
 
-                            {keygenLicense?.data?.relationships?.machines?.meta?.count === 0 &&
+                            {!keygenLicense?.meta?.valid && (
+                                keygenLicense?.data?.relationships?.machines?.meta?.count === 0 ||
+                                ['NO_MACHINE', 'NO_MACHINES', 'MACHINE_SCOPE_REQUIRED', 'FINGERPRINT_SCOPE_MISMATCH'].includes(keygenLicense?.meta?.code || '') ||
+                                /machine|not activated/i.test(keygenLicense?.meta?.detail || '')
+                            ) &&
                                 <div className="license-field">
                                     <>
                                         <TextField
@@ -293,7 +280,10 @@ const LicenseStatus = ({ keygenLicense }: { keygenLicense: KeygenLicenseObject }
 }
 
 const ExpireInDays = ({ keygenLicense }: { keygenLicense: KeygenLicenseObject }) => {
-    const expiresAt = new Date(keygenLicense?.data?.attributes?.expiry);
+    const expiry = keygenLicense?.data?.attributes?.expiry;
+    if (!expiry) return null;
+    const expiresAt = new Date(expiry as unknown as string);
+    if (Number.isNaN(expiresAt.getTime())) return null;
     const inDays = Math.floor((expiresAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 
     if (!inDays)
