@@ -1,40 +1,89 @@
 .settings-container {
     display: flex;
-    /* background-color: aqua; */
     flex-direction: column;
     flex: 1;
-    // background: red;
+    min-width: 0;
+    min-height: 0;
+    gap: 14px;
+    overflow: hidden;
 }
 
-.main-screen-heading {
-    align-self: center;
+.settings-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
 }
 
-.settings {
+.settings-header h2 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: var(--swb-text, #111827);
+}
+
+.settings-header p {
+    margin: 5px 0 0;
+    font-size: 13px;
+    color: var(--swb-muted, #6b7280);
+}
+
+.settings-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: #f3f3f1;
+    border-radius: 12px;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.settings-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--swb-muted, #6b7280);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.settings-tab:hover {
+    color: var(--swb-text, #111827);
+}
+
+.settings-tab.active {
+    background: #ffffff;
+    color: var(--swb-text, #111827);
+    border-color: #e8e8e5;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+.settings-tab.active svg {
+    color: var(--swb-accent, #ff6b2c);
+}
+
+.settings-panel {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-right: 2px;
+}
+
+.settings-panel-inner {
     display: flex;
     flex-direction: column;
-    // background: green;
-    height: 100%;
-}
-
-.settings .appbar{
-    background: var(--main-theme) ;
-    color: #fff;
-}
-
-.tab-container{
-    height: 100%;
-    // background:rgb(15, 255, 47);
-}
-
-.settings .tab-actual-container{
-    display: flex;
-    // padding: 0px 20px 0px 20px;
-    /* background-color: red; */
-    height: 100%;
-    background:rgb(255, 255, 255);
-}
-
-header.MuiPaper-elevation4 {
-    box-shadow: rgba(0, 0, 0, 0.16) 0px 1px 4px;
+    min-height: 100%;
 }

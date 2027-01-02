@@ -20,7 +20,12 @@ export interface IBotSettings {
     browserBotDetectionPages: string,
     targetAllWebsites: boolean,
     browserEngine?: "chrome" | "camoufox",
-    markAd?: boolean
+    markAd?: boolean,
+    solveCaptchaWithWhisper?: boolean,
+    browserScanCheck?: boolean,
+    cooldownMinSeconds?: number,
+    cooldownMaxSeconds?: number,
+    maxClicksPerRound?: number
    // hmaLocation: typeof hmaLocationsList[number],
    // refreshHmaIP: boolean,
 }

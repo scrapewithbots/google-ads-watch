@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react';
-import TitleBar from '../titlebar/Titlebar';
-import TextField from '@material-ui/core/TextField';
-import { Button, CircularProgress } from '@mui/material';
-import ArrowCircleRightIcon from '@mui/icons-material/ArrowCircleRight';
-
-import './LicenseContainer.scss'
+import Titlebar from '../titlebar/Titlebar';
+import BrandMark from '../brand/BrandMark';
 import { useSettings } from '../Contexts/SettingsContext';
 import { KeygenLicenseObject } from '../Contexts/KeygenLicenseContext/types';
 import { useKeygenLicense } from '../Contexts/KeygenLicenseContext';
 
+import './LicenseContainer.scss';
+
 export default function LicenseScreen() {
+    const { keygenLicense, setKeygenLicense } = useKeygenLicense();
+    const { licenseActivated, setLicenseActivated, licenseDetails, setLicenseDetails } = useSettings();
 
-    const { keygenLicense, setKeygenLicense } = useKeygenLicense()
-    const { licenseActivated, setLicenseActivated, licenseDetails, setLicenseDetails } = useSettings()
-
-    const [activationCode, setActivationCode] = useState('')
-    const [isRequestingValidation, setIsRequestingValidation] = useState(false)
+    const [activationCode, setActivationCode] = useState('');
+    const [isRequestingValidation, setIsRequestingValidation] = useState(false);
     const [isRequestingActivation, setIsRequestingActivation] = useState(false);
     const [licenseMessage, setlicenseMessage] = useState('License Not Validated.');
 
@@ -23,38 +20,37 @@ export default function LicenseScreen() {
         const localApi = window.localApi;
         const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const timer = setTimeout(() => {
-            localApi.off("LICENSE", handler);
-            reject(new Error("License request timed out."));
+            localApi.off('LICENSE', handler);
+            reject(new Error('License request timed out.'));
         }, 20000);
         const handler = (message: any) => {
             if (!message || message.requestId !== requestId) return;
             clearTimeout(timer);
-            localApi.off("LICENSE", handler);
+            localApi.off('LICENSE', handler);
             resolve(message);
         };
-        localApi.on("LICENSE", handler);
-        localApi.send("LICENSE", { requestId, ...payload });
+        localApi.on('LICENSE', handler);
+        localApi.send('LICENSE', { requestId, ...payload });
     });
 
     useEffect(() => {
-        if (licenseDetails.licenseKey === "") return;
+        if (licenseDetails.licenseKey === '') return;
         validateLicense();
-        //console.log({machineID})
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, []);
 
     const validateLicense = async () => {
         try {
-            console.log("Validating licensee...", { licenseDetails });
+            console.log('Validating license...', { licenseDetails });
             setIsRequestingValidation(true);
-            setlicenseMessage("Validating License...");
+            setlicenseMessage('Validating License...');
             if (process.env.NODE_ENV === 'development') {
                 setLicenseActivated(true);
-                setlicenseMessage(`Development Mode. Done!`);
+                setlicenseMessage('Development Mode. Done!');
                 return;
             }
             const response = await requestLicense({
-                action: "VALIDATE",
+                action: 'VALIDATE',
                 licenseKey: licenseDetails.licenseKey
             });
             if (response.error) {
@@ -65,13 +61,13 @@ export default function LicenseScreen() {
             console.log(keygenResponse);
 
             if (response.valid && keygenResponse.meta?.valid) {
-                setlicenseMessage("License is valid.");
+                setlicenseMessage('License is valid.');
                 const countDown10Seconds = 10;
                 let countDown = countDown10Seconds;
                 const countDownInterval = setInterval(() => {
                     if (countDown === 0) {
                         setLicenseActivated(true);
-                        setlicenseMessage(`Done!`);
+                        setlicenseMessage('Done!');
                         clearInterval(countDownInterval);
                         return;
                     }
@@ -80,25 +76,23 @@ export default function LicenseScreen() {
                 }, 1000);
             } else {
                 setLicenseActivated(false);
-                setlicenseMessage(keygenResponse?.meta?.detail || "License is invalid.");
+                setlicenseMessage(keygenResponse?.meta?.detail || 'License is invalid.');
             }
-        }
-        catch (err) {
+        } catch (err) {
             const error = err as Error;
             setlicenseMessage('Error validating license!');
             alert(`Error validating license! ${error.message}`);
-        }
-        finally {
+        } finally {
             setIsRequestingValidation(false);
         }
-    }
+    };
 
     const activateLicense = async () => {
         try {
-            console.log("Activating license...");
+            console.log('Activating license...');
             setIsRequestingActivation(true);
             const activation = await requestLicense({
-                action: "ACTIVATE",
+                action: 'ACTIVATE',
                 activationCode,
                 licenseId: keygenLicense?.data?.id
             });
@@ -113,170 +107,132 @@ export default function LicenseScreen() {
 
             setlicenseMessage('License activated!');
             await validateLicense();
-        }
-        catch (err) {
+        } catch (err) {
             const error = err as Error;
             setlicenseMessage('Error activating license!');
             alert(`Error activating license! ${error.message}`);
-        }
-        finally {
+        } finally {
             setIsRequestingActivation(false);
         }
-    }
+    };
+
+    const needsActivation = !keygenLicense?.meta?.valid && (
+        keygenLicense?.data?.relationships?.machines?.meta?.count === 0 ||
+        ['NO_MACHINE', 'NO_MACHINES', 'MACHINE_SCOPE_REQUIRED', 'FINGERPRINT_SCOPE_MISMATCH'].includes(keygenLicense?.meta?.code || '') ||
+        /machine|not activated/i.test(keygenLicense?.meta?.detail || '')
+    );
+    const isValid = !!keygenLicense?.meta?.valid;
+    const status = keygenLicense?.data?.attributes?.status || 'N/A';
+    const expiry = keygenLicense?.data?.attributes?.expiry;
 
     return (
-        <>
-            <TitleBar />
-            <div className="license-container">
-                <div className="license-mini-container">
-                    <div className="license-title">License Menu</div>
-
-                    <div className="license-details-container">
-                        <div className="detail-container">
-                            <div className="detail-title">License Key</div>
-                            <div className="detail-value">{keygenLicense?.data?.attributes?.key ?? "N/A"}</div>
+        <div className="license-shell">
+            <Titlebar />
+            <div className="license-page">
+                <div className="license-card">
+                    <div className="license-card-top">
+                        <div className="license-brand">
+                            <span className="license-brand-mark"><BrandMark size={26} /></span>
+                            <div>
+                                <div className="license-brand-name">scrapewithbots</div>
+                                <div className="license-brand-product">Google Ads Watch</div>
+                            </div>
                         </div>
-                        <div className="detail-container">
-                            <div className="detail-title">License Name</div>
-                            <div className="detail-value">{keygenLicense?.data?.attributes?.name ?? "N/A"}</div>
-                        </div>
-                        <div className="detail-container">
-                            <div className="detail-title">License Status</div>
-                            <div className="detail-value"><LicenseStatus keygenLicense={keygenLicense} /></div>
-                        </div>
-                        <div className="detail-container">
-                            <div className="detail-title">Code</div>
-                            <div className="detail-value">{keygenLicense?.meta?.code ?? "N/A"}</div>
-                        </div>
-                        <div className="detail-container">
-                            <div className="detail-title">Details</div>
-                            <div className="detail-value">{keygenLicense?.meta?.detail ?? "N/A"}</div>
-                        </div>
-                        <div className="detail-container">
-                            <div className="detail-title">Created</div>
-                            <div className="detail-value">{keygenLicense?.data?.attributes?.created as unknown as string ?? "N/A"}</div>
-                        </div>
-                        <div className="detail-container">
-                            <div className="detail-title">Expiry</div>
-                            <div className="detail-value">{keygenLicense?.data?.attributes?.expiry as unknown as string ?? "N/A"} <ExpireInDays keygenLicense={keygenLicense} /></div>
-                        </div>
+                        <span className={`license-status-pill ${isValid ? 'valid' : status === 'ACTIVE' ? 'pending' : 'invalid'}`}>
+                            <span className="badge-dot" />
+                            {isValid ? 'Licensed' : status !== 'N/A' ? status : 'Unlicensed'}
+                        </span>
                     </div>
 
-                    <div className="license-actions">
+                    <div className="license-intro">
+                        <h1>Activate your license</h1>
+                        <p>Enter your Keygen license key to unlock Google Ads Watch on this device.</p>
+                    </div>
 
-                        <h1>Message: <span
-                            style={{ color: keygenLicense?.meta?.valid ? "green" : "red" }}
-                        >{licenseMessage}</span></h1>
+                    {keygenLicense && (
+                        <div className="license-details-grid">
+                            <div><span>License Key</span><strong>{keygenLicense?.data?.attributes?.key ?? 'N/A'}</strong></div>
+                            <div><span>License Name</span><strong>{keygenLicense?.data?.attributes?.name ?? 'N/A'}</strong></div>
+                            <div><span>Status</span><strong className={status === 'ACTIVE' ? 'ok' : 'bad'}>{status}</strong></div>
+                            <div><span>Expiry</span><strong>{expiry ? <><ExpireInDays keygenLicense={keygenLicense} /></> : 'Lifetime'}</strong></div>
+                            <div><span>Code</span><strong>{keygenLicense?.meta?.code ?? 'N/A'}</strong></div>
+                            <div><span>Details</span><strong>{keygenLicense?.meta?.detail ?? 'N/A'}</strong></div>
+                        </div>
+                    )}
 
-                        <div className="license-fields">
+                    <div className={`license-message ${isValid ? 'success' : 'error'}`}>
+                        {licenseMessage}
+                    </div>
 
-                            <div className="license-field">
-                                {keygenLicense?.meta?.valid ?
-                                    <>
-                                        <Button
-                                            startIcon={<ArrowCircleRightIcon />}
-                                            style={{ marginBottom: "10px" }}
-                                            color="primary"
-                                            variant="text"
-                                            disabled={false}
-                                            onClick={() => setLicenseActivated(true)}>
-                                            Take me to the main screen instantly!
-                                        </Button>
-                                    </>
-                                    :
-                                    <>
-                                        <TextField
-                                            name="licenseKey"
-                                            label="License Key"
-                                            helperText="Please Enter License Key"
-                                            variant="filled"
-                                            type="text"
-                                            value={licenseDetails.licenseKey}
-                                            onChange={(e) => setLicenseDetails({ ...licenseDetails, licenseKey: e.target.value })}
-                                            disabled={isRequestingValidation || isRequestingActivation}
-                                        />
-
-                                        {!isRequestingValidation &&
-                                            <Button color="primary" variant="contained" onClick={validateLicense}
-                                                disabled={
-                                                    isRequestingValidation ||
-                                                    isRequestingActivation ||
-                                                    licenseActivated ||
-                                                    licenseDetails.licenseKey.length === 0
-                                                }>
-                                                Validate License
-                                            </Button>
-                                        }
-
-                                        {isRequestingValidation &&
-                                            <Button color="primary" variant="text" startIcon={<CircularProgress style={{ color: "#fff" }} />} disabled={true}>
-                                                Validating...
-                                            </Button>
-                                        }
-                                    </>
-                                }
+                    {isValid ? (
+                        <button
+                            type="button"
+                            className="license-primary-btn"
+                            onClick={() => setLicenseActivated(true)}
+                        >
+                            Take me to the main screen
+                        </button>
+                    ) : (
+                        <>
+                            <div className="license-form-row">
+                                <div className="license-field">
+                                    <label>License Key</label>
+                                    <input
+                                        type="text"
+                                        value={licenseDetails.licenseKey}
+                                        onChange={(e) => setLicenseDetails({ ...licenseDetails, licenseKey: e.target.value })}
+                                        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+                                        disabled={isRequestingValidation || isRequestingActivation}
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    className="license-primary-btn"
+                                    onClick={validateLicense}
+                                    disabled={isRequestingValidation || isRequestingActivation || licenseActivated || licenseDetails.licenseKey.length === 0}
+                                >
+                                    {isRequestingValidation ? 'Validating...' : 'Validate License'}
+                                </button>
                             </div>
 
-                            {!keygenLicense?.meta?.valid && (
-                                keygenLicense?.data?.relationships?.machines?.meta?.count === 0 ||
-                                ['NO_MACHINE', 'NO_MACHINES', 'MACHINE_SCOPE_REQUIRED', 'FINGERPRINT_SCOPE_MISMATCH'].includes(keygenLicense?.meta?.code || '') ||
-                                /machine|not activated/i.test(keygenLicense?.meta?.detail || '')
-                            ) &&
-                                <div className="license-field">
-                                    <>
-                                        <TextField
-                                            name="activationCode"
-                                            label="License Activation Code"
-                                            helperText="Please Enter Activation Code"
-                                            variant="filled"
-                                            type="text"
-                                            value={activationCode}
-                                            onChange={(e) => setActivationCode(e.target.value)}
-                                            disabled={isRequestingActivation}
-                                        />
-                                        {!isRequestingActivation &&
-                                            <Button
-                                                style={{ marginBottom: "10px" }}
-                                                color="primary"
-                                                variant="text"
-                                                disabled={
-                                                    isRequestingValidation ||
-                                                    isRequestingActivation ||
-                                                    licenseActivated ||
-                                                    activationCode.length === 0
-                                                }
-                                                onClick={() => activateLicense()}>
-                                                Activate License
-                                            </Button>
-                                        }
-                                        {isRequestingActivation &&
-                                            <Button
-                                                style={{ marginBottom: "10px" }}
-                                                color="primary"
-                                                variant="text"
-                                                startIcon={<CircularProgress style={{ color: "#fff" }} />}
-                                                disabled={true}>
-                                                Activating...
-                                            </Button>
-                                        }
-                                    </>
+                            {needsActivation && (
+                                <div className="license-activation-box">
+                                    <div className="license-activation-head">
+                                        <h3>Machine activation required</h3>
+                                        <p>Paste the same license key below to activate this device.</p>
+                                    </div>
+                                    <div className="license-form-row">
+                                        <div className="license-field">
+                                            <label>License Activation Code</label>
+                                            <input
+                                                type="text"
+                                                value={activationCode}
+                                                onChange={(e) => setActivationCode(e.target.value)}
+                                                placeholder="Paste license key"
+                                                disabled={isRequestingActivation}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="license-primary-btn"
+                                            onClick={activateLicense}
+                                            disabled={isRequestingValidation || isRequestingActivation || activationCode.length === 0}
+                                        >
+                                            {isRequestingActivation ? 'Activating...' : 'Activate Device'}
+                                        </button>
+                                    </div>
                                 </div>
-                            }
+                            )}
+                        </>
+                    )}
 
-                        </div>
+                    <div className="license-footnote">
+                        License validation is performed securely in the desktop app and bound to this device.
                     </div>
                 </div>
             </div>
-        </>
-    )
-}
-
-const LicenseStatus = ({ keygenLicense }: { keygenLicense: KeygenLicenseObject }) => {
-    if (keygenLicense?.data?.attributes?.status === "ACTIVE") {
-        return <span style={{ color: "green", fontWeight: "bold" }}>{keygenLicense?.data?.attributes?.status}</span>
-    } else {
-        return <span style={{ color: "red", fontWeight: "bold" }}>{keygenLicense?.data?.attributes?.status ?? "N/A"}</span>
-    }
+        </div>
+    );
 }
 
 const ExpireInDays = ({ keygenLicense }: { keygenLicense: KeygenLicenseObject }) => {
@@ -286,15 +242,8 @@ const ExpireInDays = ({ keygenLicense }: { keygenLicense: KeygenLicenseObject })
     if (Number.isNaN(expiresAt.getTime())) return null;
     const inDays = Math.floor((expiresAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 
-    if (!inDays)
-        return <span></span>
-
-    if (inDays > 10) {
-        return <span style={{ color: "green", fontWeight: "bold" }}>({inDays} days left)</span>
-    } else if (inDays < 10 && inDays > 0) {
-        return <span style={{ color: "red", fontWeight: "bold" }}>({inDays} days left)</span>
-    }
-    else {
-        return <span style={{ color: "red", fontWeight: "bold" }}>(Expired {Math.abs(inDays)} days ago)</span>
-    }
-}
+    if (!inDays) return <span>{expiresAt.toLocaleDateString()}</span>;
+    if (inDays > 10) return <span className="ok">{inDays} days left</span>;
+    if (inDays > 0) return <span className="bad">{inDays} days left</span>;
+    return <span className="bad">Expired {Math.abs(inDays)} days ago</span>;
+};

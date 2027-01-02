@@ -1,120 +1,275 @@
-.license-container{
+.license-shell {
     display: flex;
     flex-direction: column;
-    // align-items: center;
-    // text-align: center;
-    // justify-content: flex-start;
-    height: 100%;
     width: 100%;
-    background-color: var(--backup-main-theme);
-    padding: 10px;
+    height: 100%;
+    background: var(--swb-bg, #f7f7f5);
+}
+
+.license-page {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    overflow: auto;
+}
+
+.license-card {
+    width: 100%;
+    max-width: 640px;
+    background: #ffffff;
+    border: 1px solid var(--swb-border, #e8e8e5);
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(16, 24, 40, 0.06);
+    padding: 24px;
+}
+
+.license-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.license-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.license-brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--swb-accent-soft, #fff1e8);
+    color: var(--swb-text, #111827);
+}
+
+.license-brand-name {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--swb-text, #111827);
+}
+
+.license-brand-product {
+    font-size: 11.5px;
+    color: var(--swb-muted, #6b7280);
+}
+
+.license-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #f3f3f1;
+    color: var(--swb-muted, #6b7280);
+}
+
+.license-status-pill .badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.license-status-pill.valid {
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+.license-status-pill.pending {
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.license-status-pill.invalid {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.license-intro h1 {
+    margin: 0;
+    font-size: 25px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--swb-text, #111827);
+}
+
+.license-intro p {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--swb-muted, #6b7280);
+}
+
+.license-details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    margin-top: 18px;
+    padding: 14px;
+    background: #fafaf9;
+    border: 1px solid #f1f1ee;
+    border-radius: 12px;
+}
+
+.license-details-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.license-details-grid span {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+
+.license-details-grid strong {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--swb-text, #111827);
+    overflow-wrap: anywhere;
+}
+
+.license-details-grid strong.ok,
+.license-details-grid strong .ok {
+    color: #15803d;
+}
+
+.license-details-grid strong.bad,
+.license-details-grid strong .bad {
+    color: #b91c1c;
+}
+
+.license-message {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.license-message.success {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+}
+
+.license-message.error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.license-form-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.license-field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.license-field label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #4b5563;
+}
+
+.license-field input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--swb-border, #e8e8e5);
+    background: #fafaf9;
+    color: var(--swb-text, #111827);
+    font-family: var(--swb-mono, monospace);
+    font-size: 12px;
+    outline: none;
     box-sizing: border-box;
+}
 
-    .license-mini-container{
-        display: flex;
-        flex-direction: column;
-        padding: 10px;
-        background: rgb(255, 255, 255);
-        height: 100%;
-        width: 100%;
-        border-radius: 10px;
-        box-sizing: border-box;
+.license-field input:focus {
+    border-color: var(--swb-accent, #ff6b2c);
+    box-shadow: 0 0 0 3px rgba(255, 107, 44, 0.13);
+    background: #fff;
+}
 
-        .license-title{
-            font-size: 1.5rem;
-            font-weight: 600;
-            color: var(--backup-main-theme);
-            margin: 10px 0;
-            border-bottom: solid 2px var(--backup-main-theme);
-        }
+.license-primary-btn {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: none;
+    background: var(--swb-accent, #ff6b2c);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 140ms ease;
+}
 
-        .license-details-container{
-            display: flex;
-            flex-direction: column;
-            margin-bottom: 10px;
+.license-primary-btn:hover:not(:disabled) {
+    background: var(--swb-accent-hover, #e85a1f);
+}
 
-            .detail-container{
-                display: flex;
-                box-shadow: rgba(0, 0, 0, 0.02) 0px 1px 3px 0px, rgba(27, 31, 35, 0.15) 0px 0px 0px 1px;
-                
-                >div{
-                    font-size: 1.1rem;
-                    color: #000;
-                    box-shadow: rgba(0, 0, 0, 0.02) 0px 1px 3px 0px, rgba(27, 31, 35, 0.15) 0px 0px 0px 1px;
-                    padding: 10px;
-                }
-         
-                .detail-title{
-                    font-weight: 600;
-                    width: 200px;
-                }
+.license-primary-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
 
-                .detail-value{
-                    font-weight: 400;
-                    width: 100%;
-                }
-            }
-        }
+.license-card > .license-primary-btn {
+    margin-top: 16px;
+    width: 100%;
+}
 
-        .license-actions{
-            padding: 10px;
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-            box-shadow: var(--backup-main-theme) 0px 1px 4px, var(--backup-main-theme) 0px 0px 0px 3px;
-            border-radius: 10px;
-            box-sizing: border-box;
+.license-activation-box {
+    margin-top: 18px;
+    padding: 14px;
+    border-radius: 12px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+}
 
-            .license-fields {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                width: 100%;
-                height: 100%;
-                gap: 10px;
+.license-activation-head h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #9a3412;
+}
 
-                .license-field {
-                    display: flex;
-                    flex-direction: column;
-                    padding: 10px;
-                    justify-content: center;
-                    box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;                    width: 100%;
-                    height: 100%;
-                    box-sizing: border-box;
-                    border-radius: 10px;
+.license-activation-head p {
+    margin: 3px 0 0;
+    font-size: 11.5px;
+    color: #c2410c;
+}
 
-                    .MuiFormLabel-root.Mui-focused {
-                        color: var(--backup-main-theme) !important;
-                    }
-                    
-                    /* .controlsSection .MuiOutlinedInput-root fieldset {
-                        border-color: rgb(54, 29, 55);
-                    } */
-                    
-                    .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
-                        border-color: var(--backup-main-theme) !important;
-                    }
-                    
-                    button{
-                        background-color: var(--backup-main-theme);
-                        color: #fff !important;
-                    }
-                }
-
-            }
-
-            h1{
-                margin: 0;
-                font-size: 1.2rem;
-                font-weight: 600;
-                text-align: center;
-                margin-bottom: 10px;
-
-                span{
-                    color: var(--backup-main-theme);
-                }
-            }
-
-        }
-    }
+.license-footnote {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #f1f1ee;
+    font-size: 10.5px;
+    color: #9ca3af;
+    text-align: center;
 }

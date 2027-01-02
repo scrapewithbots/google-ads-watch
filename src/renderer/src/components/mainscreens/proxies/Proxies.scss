@@ -1,6 +1,35 @@
-.proxies-main-container{
-    //background: rgb(78, 78, 240);
+.proxies-main-container {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    gap: 14px;
     height: 100%;
-    width: 100%;
-    background: #fff;
+}
+
+.proxies-header h2 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    color: var(--swb-text, #111827);
+}
+
+.proxies-header p {
+    margin: 5px 0 0;
+    font-size: 13px;
+    color: var(--swb-muted, #6b7280);
+}
+
+.proxies-grid-wrap {
+    flex: 1;
+    min-height: 0;
+    background: #ffffff;
+    border: 1px solid var(--swb-border, #e8e8e5);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
 }

@@ -1,46 +1,146 @@
 .botSettingsControlsContainer {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    padding: 10px;
-    gap: 10px;
+    gap: 14px;
+    padding-bottom: 40px;
 }
 
-.botSettingsControlsContainer .sectionHeading {
-    font-size: 20px;
-    font-weight: 500;
+.settings-section {
+    background: #ffffff;
+    border: 1px solid var(--swb-border, #e8e8e5);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.02);
 }
 
-.botSettingsControlsContainer > fieldset{
-    legend {
-        font-size: 16px;
-        font-weight: 500;
-    }
-    border: solid 3px var(--backup-main-theme);
-    padding: 10px;
-    border-radius: 10px;
+.section-head {
+    margin-bottom: 12px;
 }
 
-.botSettingsControlsContainer .controlsSection {
+.section-head h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--swb-text, #111827);
+}
+
+.section-head p {
+    margin: 3px 0 0;
+    font-size: 11.5px;
+    color: var(--swb-muted, #6b7280);
+}
+
+.controls-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.swb-field {
     display: flex;
-    gap: 10px;
-    // flex: 1;
-    flex-wrap: wrap;
-
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
 }
 
-.controlsSection .MuiFormLabel-root.Mui-focused {
-    color: var(--backup-main-theme);
+.swb-field-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #4b5563;
 }
 
-/* .controlsSection .MuiOutlinedInput-root fieldset {
-    border-color: rgb(54, 29, 55);
-} */
-
-.controlsSection .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
-    border-color: var(--backup-main-theme);
+.swb-field-hint {
+    font-size: 10.5px;
+    color: #9ca3af;
+    line-height: 1.3;
 }
 
-.switches{
-    background-color: red
+.swb-input,
+.swb-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--swb-border, #e8e8e5);
+    background: #fafaf9;
+    color: var(--swb-text, #111827);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+    box-sizing: border-box;
+}
+
+.swb-input:focus,
+.swb-select:focus {
+    border-color: var(--swb-accent, #ff6b2c);
+    box-shadow: 0 0 0 3px rgba(255, 107, 44, 0.13);
+    background: #fff;
+}
+
+.swb-toggle-group {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.swb-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid #f1f1ee;
+    background: #fcfcfb;
+}
+
+.swb-toggle-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--swb-text, #111827);
+}
+
+.swb-toggle-desc {
+    margin-top: 2px;
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: #9ca3af;
+}
+
+.swb-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    border: none;
+    background: #d9d9d5;
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background 150ms ease;
+}
+
+.swb-switch.active {
+    background: var(--swb-accent, #ff6b2c);
+}
+
+.swb-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.2);
+    transition: transform 150ms ease;
+}
+
+.swb-switch.active .swb-switch-thumb {
+    transform: translateX(16px);
 }

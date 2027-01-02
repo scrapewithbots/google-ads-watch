@@ -1,0 +1,184 @@
+/* Shared MUI overrides to align legacy DataGrids and dialogs with the new brand */
+
+.MuiDataGrid-root {
+    border: none !important;
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    color: var(--swb-text, #111827) !important;
+    background: transparent !important;
+}
+
+.MuiDataGrid-main {
+    border-radius: 12px;
+}
+
+.MuiDataGrid-columnHeaders,
+.MuiDataGrid-columnHeadersInner {
+    background: #fafaf9 !important;
+    border-bottom: 1px solid #f1f1ee !important;
+    color: #6b7280 !important;
+}
+
+.MuiDataGrid-columnHeaderTitle {
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: #9ca3af !important;
+}
+
+.MuiDataGrid-columnSeparator {
+    display: none !important;
+}
+
+.MuiDataGrid-cell {
+    border-bottom: 1px solid #f3f3f1 !important;
+    color: var(--swb-text, #111827) !important;
+    font-size: 12.5px !important;
+    display: flex !important;
+    align-items: center !important;
+}
+
+.MuiDataGrid-row:hover,
+.MuiDataGrid-row.Mui-hovered {
+    background: #fcfcfb !important;
+}
+
+.MuiDataGrid-row.Mui-selected {
+    background: #fff7ed !important;
+}
+
+.MuiDataGrid-footerContainer {
+    background: #fafaf9 !important;
+    border-top: 1px solid #f1f1ee !important;
+    min-height: 42px !important;
+    font-size: 11.5px !important;
+    color: #6b7280 !important;
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+}
+
+.MuiDataGrid-toolbarContainer {
+    padding: 8px 12px !important;
+    gap: 2px !important;
+    border-bottom: 1px solid #f1f1ee !important;
+    background: transparent !important;
+}
+
+.MuiDataGrid-toolbarContainer .MuiButton-root {
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    text-transform: none !important;
+    border-radius: 8px !important;
+    padding: 5px 9px !important;
+    color: #6b7280 !important;
+}
+
+.MuiDataGrid-toolbarContainer .MuiButton-root:hover {
+    background: #f5f5f3 !important;
+    color: #111827 !important;
+}
+
+.MuiDataGrid-toolbarContainer .MuiButton-textPrimary {
+    color: #ff6b2c !important;
+}
+
+.MuiDataGrid-toolbarContainer .MuiButton-textError {
+    color: #b91c1c !important;
+}
+
+.MuiCheckbox-colorPrimary.Mui-checked,
+.MuiCheckbox-colorPrimary.MuiCheckbox-indeterminate {
+    color: #ff6b2c !important;
+}
+
+.MuiCheckbox-colorPrimary {
+    color: #d1d5db !important;
+}
+
+.MuiSwitch-root .Mui-checked + .MuiSwitch-track {
+    background-color: #ff6b2c !important;
+    opacity: 1 !important;
+}
+
+.MuiSwitch-root .Mui-checked {
+    color: #ff6b2c !important;
+}
+
+.MuiSwitch-track {
+    background-color: #d9d9d5 !important;
+}
+
+.MuiButton-root {
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    text-transform: none !important;
+    border-radius: 9px !important;
+    font-weight: 600 !important;
+}
+
+.MuiButton-containedPrimary {
+    background: #ff6b2c !important;
+    color: #fff !important;
+    box-shadow: none !important;
+}
+
+.MuiButton-containedPrimary:hover {
+    background: #e85a1f !important;
+    box-shadow: none !important;
+}
+
+.MuiButton-textPrimary {
+    color: #ff6b2c !important;
+}
+
+.MuiDialog-paper {
+    border-radius: 18px !important;
+    box-shadow: 0 24px 60px rgba(17, 24, 39, 0.18) !important;
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    max-width: calc(100vw - 48px) !important;
+}
+
+.MuiDialogTitle-root {
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    color: #111827 !important;
+    padding: 18px 20px 6px !important;
+}
+
+.MuiDialogContent-root {
+    padding: 8px 20px 12px !important;
+}
+
+.MuiDialogActions-root {
+    padding: 8px 20px 16px !important;
+}
+
+.MuiOutlinedInput-root {
+    border-radius: 10px !important;
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    font-size: 13px !important;
+    background: #fafaf9 !important;
+}
+
+.MuiOutlinedInput-notchedOutline {
+    border-color: #e8e8e5 !important;
+}
+
+.MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline {
+    border-color: #ff6b2c !important;
+    border-width: 1.5px !important;
+}
+
+.MuiInputLabel-root {
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    font-size: 13px !important;
+}
+
+.MuiInputLabel-root.Mui-focused {
+    color: #ff6b2c !important;
+}
+
+.MuiFormControlLabel-label {
+    font-family: var(--swb-font, 'Inter', sans-serif) !important;
+    font-size: 12.5px !important;
+}
