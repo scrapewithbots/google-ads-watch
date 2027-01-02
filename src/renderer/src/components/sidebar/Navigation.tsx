@@ -1,53 +1,55 @@
 import * as React from "react";
-import { motion } from "framer-motion";
 
-import DashboardIcon from '@material-ui/icons/Dashboard';
-import SettingsIcon from '@material-ui/icons/Settings';
-import VpnLockIcon from '@material-ui/icons/VpnLock';
-// import NotesIcon from '@material-ui/icons/Notes';
-import LeaderboardIcon from '@mui/icons-material/Leaderboard';
-
-import { IMenu } from '../Contexts/UiContext'
-import { OverridableComponent } from "@material-ui/core/OverridableComponent";
-import { SvgIconTypeMap } from "@material-ui/core";
-
+import { IMenu } from '../Contexts/UiContext';
 import MenuItem from "./MenuItem";
-import './Navigation.scss'
+import './Navigation.scss';
 
-const variants = {
-    open: {
-        transition: { staggerChildren: 0.07, delayChildren: 0.2 }
-    },
-    closed: {
-        transition: { staggerChildren: 0.05, staggerDirection: -1 }
-    }
+const icons = {
+    dashboard: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" strokeWidth="1.7" />
+            <rect x="13.5" y="3.5" width="7" height="7" rx="2" stroke="currentColor" strokeWidth="1.7" />
+            <rect x="3.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" strokeWidth="1.7" />
+            <rect x="13.5" y="13.5" width="7" height="7" rx="2" stroke="currentColor" strokeWidth="1.7" />
+        </svg>
+    ),
+    settings: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" stroke="currentColor" strokeWidth="1.7" />
+            <path d="M19.1 13.2a7.7 7.7 0 0 0 .05-2.2l1.6-1.25-1.8-3.1-1.9.75a7.7 7.7 0 0 0-1.9-1.1L14.8 4h-3.6l-.35 2.3a7.7 7.7 0 0 0-1.9 1.1l-1.9-.75-1.8 3.1L6.85 11a7.7 7.7 0 0 0 0 2.2l-1.6 1.25 1.8 3.1 1.9-.75a7.7 7.7 0 0 0 1.9 1.1l.35 2.3h3.6l.35-2.3a7.7 7.7 0 0 0 1.9-1.1l1.9.75 1.8-3.1-1.6-1.25Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        </svg>
+    ),
+    proxies: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.7" />
+            <path d="M3.8 12h16.4M12 3.5c2.2 2.4 3.3 5.2 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.2-3.3-8.5s1.1-6.1 3.3-8.5Z" stroke="currentColor" strokeWidth="1.7" />
+        </svg>
+    ),
+    analytics: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M5 19V11M12 19V5M19 19v-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+    ),
 };
 
-interface INavigationMenu {
-    text: IMenu,
-    icon: OverridableComponent<SvgIconTypeMap>,
-}
-
-const navigationMenus: INavigationMenu[] = [
-    { icon: DashboardIcon, text: "Dashboard" },
-    { icon: SettingsIcon, text: "Settings" },
-    { icon: VpnLockIcon, text: "Proxies" },
-    { icon: LeaderboardIcon as OverridableComponent<SvgIconTypeMap> , text: "Analytics"}
-    // { icon: NotesIcon, text: "Logs" }
-]
+const navigationMenus: Array<{ text: IMenu; icon: React.ReactNode }> = [
+    { icon: icons.dashboard, text: "Dashboard" },
+    { icon: icons.settings, text: "Settings" },
+    { icon: icons.proxies, text: "Proxies" },
+    { icon: icons.analytics, text: "Analytics" },
+];
 
 const Navigation = () => (
-    <motion.ul
-        className="menus-container"
-        variants={variants}>
-        {navigationMenus.map((menu: INavigationMenu) => (
+    <ul className="menus-container">
+        <li className="menus-label">Workspace</li>
+        {navigationMenus.map((menu) => (
             <MenuItem
                 key={`menu-${menu.text}`}
                 icon={menu.icon}
                 text={menu.text}
             />
         ))}
-    </motion.ul>
+    </ul>
 );
 
 export default Navigation;

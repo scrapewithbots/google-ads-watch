@@ -1,32 +1,90 @@
-
 .Titlebar {
     display: flex;
-    background: var(--main-theme);
-    padding: 10px;
-    height: 25px;
     align-items: center;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 10px 0 14px;
+    background: var(--swb-bg, #f7f7f5);
+    border-bottom: 1px solid var(--swb-border, #e8e8e5);
     -webkit-app-region: drag;
-    z-index: 999;
-    font-family: 'Roboto', sans-serif;
-    font-weight: 500;
+    user-select: none;
+    z-index: 1000;
+    box-sizing: border-box;
+    color: var(--swb-text, #111827);
+    font-family: var(--swb-font, 'Inter', sans-serif);
 }
 
-.title{
+.titlebar-brand {
     display: flex;
-    flex: 0.55;
-    justify-content:flex-end;
-    color: rgb(255, 255, 255);
-}
-
-.title-actions{
-    display: flex;
-    justify-content: flex-end;
-    flex: 0.45;
-}
-
-.title-action{
-    cursor: pointer;
-    padding: 3px;
+    align-items: center;
+    gap: 8px;
     -webkit-app-region: no-drag;
-    color: rgb(255, 255, 255);
+}
+
+.titlebar-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--swb-text, #111827);
+}
+
+.titlebar-name {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--swb-text, #111827);
+}
+
+.titlebar-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--swb-border, #e5e7eb);
+    margin: 0 2px;
+}
+
+.titlebar-product {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--swb-muted, #6b7280);
+}
+
+.titlebar-context {
+    margin-left: auto;
+    margin-right: 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--swb-muted, #9ca3af);
+    -webkit-app-region: no-drag;
+}
+
+.titlebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    -webkit-app-region: no-drag;
+}
+
+.titlebar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--swb-muted, #6b7280);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+.titlebar-btn:hover {
+    background: #ececea;
+    color: var(--swb-text, #111827);
+}
+
+.titlebar-btn-danger:hover {
+    background: #fee2e2;
+    color: #dc2626;
 }

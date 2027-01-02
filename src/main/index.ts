@@ -198,13 +198,14 @@ class MainApp {
       try {
         console.log("Creating Main Window")
         const mainWindow = new BrowserWindow({
-          width: 1060,
-          height: 700,
-          minWidth: 1000,
-          minHeight: 700,
-          title: "Google Adword Bot",
+          width: 1220,
+          height: 800,
+          minWidth: 1080,
+          minHeight: 720,
+          title: "Google Ads Watch",
           frame: false,
-          transparent: true,
+          transparent: false,
+          backgroundColor: "#f7f7f5",
           webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -214,7 +215,7 @@ class MainApp {
         });
 
         mainWindow.setMenu(null)
-        mainWindow.setPosition(830, 155)
+        mainWindow.center()
 
         if (app.isPackaged) {
           // 'build/index.html'

@@ -1,5 +1,4 @@
 import React from 'react';
-import { Grid } from 'react-loading-icons'
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import './App.scss';
@@ -11,6 +10,7 @@ import { KeygenLicenseProvider } from './components/Contexts/KeygenLicenseContex
 
 import Titlebar from './components/titlebar/Titlebar';
 import Sidebar from './components/sidebar/Sidebar';
+import BrandMark from './components/brand/BrandMark';
 import MainScreensContainer from './components/mainscreens/MainScreensContainer';
 import LogsScreen from './components/logs/Logs';
 import LicenseScreen from './components/LicenseScreen/LicenseScreen';
@@ -73,18 +73,35 @@ const Application = () => {
 
 const LoadingScreen = () => {
   const { settingsLoadedProgress } = useSettings();
-  return <div className="loading-screen">
-    <Grid />
-    <h1>Loading Google Adword Bot {settingsLoadedProgress}%</h1>
-  </div>
+  const progress = Math.max(0, Math.min(100, Number(settingsLoadedProgress) || 0));
+  return (
+    <div className="loading-shell">
+      <Titlebar />
+      <div className="loading-screen">
+        <div className="loading-mark"><BrandMark size={38} /></div>
+        <div className="loading-brand">scrapewithbots</div>
+        <div className="loading-product">Google Ads Watch</div>
+        <div className="loading-bar">
+          <div className="loading-bar-fill" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="loading-caption">Preparing your workspace · {progress}%</div>
+      </div>
+    </div>
+  );
 }
 
 const GABScreen = () => {
-  return <>
-    <Titlebar />
-    <Sidebar />
-    <MainScreensContainer />
-  </>
+  return (
+    <div className="app-shell">
+      <Titlebar />
+      <div className="app-body">
+        <Sidebar />
+        <main className="app-main">
+          <MainScreensContainer />
+        </main>
+      </div>
+    </div>
+  );
 }
 
 export default App;

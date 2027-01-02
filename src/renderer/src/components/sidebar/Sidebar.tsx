@@ -1,46 +1,42 @@
-import React from 'react'
-import { motion } from "framer-motion";
+import React from 'react';
 
-import { useUi } from '../Contexts/UiContext'
+import { useBot } from '../Contexts/BotContext';
+import { useSettings } from '../Contexts/SettingsContext';
+import Navigation from './Navigation';
 
-import Navigation from './Navigation'
-import MenuToggle from './MenuToggle'
+import './Sidebar.scss';
 
-import './Sidebar.scss'
+const Sidebar = () => {
+    const { condition } = useBot();
+    const { botSettings, licenseActivated } = useSettings();
+    const engine = botSettings?.browserEngine === 'camoufox' ? 'Camoufox' : 'Chrome';
+    const running = condition === 'RUNNING' || condition === 'STARTING';
 
-const sidebar = {
-  open: (height = 1000) => ({
-    clipPath: `circle(${height * 2 + 200}px at 40px 40px)`,
-    transition: {
-      type: "spring",
-      stiffness: 20,
-      restDelta: 2,
-    }
-  }),
-  closed: {
-    clipPath: "circle(30px at 40px 40px)",
-    transition: {
-      delay: 0.5,
-      type: "spring",
-      stiffness: 400,
-      damping: 40
-    }
-  }
+    return (
+        <aside className="sidebar">
+            <Navigation />
+
+            <div className="sidebar-footer">
+                <div className="sidebar-status-card">
+                    <div className="sidebar-status-row">
+                        <span className={`status-dot${running ? ' running' : ''}`} />
+                        <span className="sidebar-status-label">Bot status</span>
+                        <span className="sidebar-status-value">{condition}</span>
+                    </div>
+                    <div className="sidebar-status-row">
+                        <span className="status-dot muted" />
+                        <span className="sidebar-status-label">Engine</span>
+                        <span className="sidebar-status-value">{engine}</span>
+                    </div>
+                    <div className="sidebar-status-row">
+                        <span className={`status-dot${licenseActivated ? ' success' : ' muted'}`} />
+                        <span className="sidebar-status-label">License</span>
+                        <span className="sidebar-status-value">{licenseActivated ? 'Active' : 'Inactive'}</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    );
 };
 
-export default function Sidebar() {
-
-  const { isSidebarOpen, sidebarToggle } = useUi();
-
-  return (
-    <motion.nav
-      initial={false}
-      animate={isSidebarOpen ? "open" : "closed"}
-    >
-      <motion.div
-        className="sidebarBackground" variants={sidebar} />
-      <Navigation />
-      <MenuToggle toggle={() => sidebarToggle()} />
-    </motion.nav>
-  )
-}
+export default Sidebar;
