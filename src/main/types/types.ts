@@ -59,7 +59,7 @@ export type TUIServerEvents = {
     action: "MINIMIZE" | "MAXIMIZE" | "CLOSE"
 }
 
-export type TChannels = "MAIN" | "GET_SETTINGS" | "SAVE_SETTINGS" | "BOT" | "WINDOW_LOADED" | "UI" | "INIT_DATA" | "LICENSE";
+export type TChannels = "MAIN" | "GET_SETTINGS" | "SAVE_SETTINGS" | "BOT" | "WINDOW_LOADED" | "UI" | "INIT_DATA" | "LICENSE" | "RECORDINGS";
 
 export type TSettingsType = "PROXIES" | "DESKTOP_UA" | "MOBILE_UA" | "SCREEN_RESOLUTION" | "WEBSITES" | "KEYWORDS" | "BOT_SETTINGS";
 

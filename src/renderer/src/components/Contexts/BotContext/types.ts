@@ -51,6 +51,7 @@ export type TBotClientEvents = {
 
 export interface IClickStats {
     id?: number
+    campaignId?: string
     roundNo: number
     website: string
     keyword: string

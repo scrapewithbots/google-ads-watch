@@ -1,6 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, net } from 'electron';
 import * as settings from 'electron-settings';
 import * as path from 'path';
+import * as fs from 'fs';
+import { pathToFileURL } from 'url';
 import { Browser } from 'puppeteer';
 import log from 'electron-log';
 
@@ -16,6 +18,13 @@ import { IConfig } from './adword-bot/types';
 
 // import installExtension, { REACT_DEVELOPER_TOOLS } from "electron-devtools-installer";
 
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'gab-video',
+    privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true }
+  }
+]);
+
 class MainApp {
 
   private mainWindow: BrowserWindow | null = null;
@@ -29,6 +38,21 @@ class MainApp {
     app.once('ready', async () => {
 
       try {
+
+        protocol.handle('gab-video', async (request) => {
+          try {
+            const url = new URL(request.url);
+            const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+            const base = path.resolve(app.getPath('appData'), app.getName(), 'recordings');
+            const filePath = path.resolve(base, relative);
+            if (!filePath.startsWith(base + path.sep) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+              return new Response('Not found', { status: 404 });
+            }
+            return net.fetch(pathToFileURL(filePath).toString());
+          } catch {
+            return new Response('Error', { status: 500 });
+          }
+        });
 
         try {
           log.log("App is ready! Creating Log Window.")
@@ -316,6 +340,33 @@ class MainApp {
         }
       } catch (error) {
         reply({ error: (error as Error).message || "License request failed." });
+      }
+    });
+
+    ipcMain.on("RECORDINGS", async (event, payload: any) => {
+      const reply = (data: any) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("RECORDINGS", { requestId: payload?.requestId, ...data });
+        }
+      };
+      try {
+        if (payload?.action === "LIST") {
+          const campaignId = String(payload.campaignId || "").replace(/[^a-zA-Z0-9-]/g, "");
+          const roundNo = Number(payload.roundNo);
+          if (!campaignId || !Number.isFinite(roundNo)) {
+            reply({ files: [] });
+            return;
+          }
+          const dir = path.join(app.getPath('appData'), app.getName(), 'recordings', campaignId, `round-${roundNo}`);
+          const files = fs.existsSync(dir)
+            ? fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.webm')).sort()
+            : [];
+          reply({ files });
+        } else {
+          reply({ files: [] });
+        }
+      } catch (error) {
+        reply({ files: [], error: (error as Error).message });
       }
     });
 

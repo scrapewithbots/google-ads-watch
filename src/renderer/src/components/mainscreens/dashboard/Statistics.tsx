@@ -1,118 +1,89 @@
-import React from 'react'
-import { motion } from "framer-motion";
-import TableContainer from '@material-ui/core/TableContainer';
-
-import DataGridAds from './DataGrid'
-
-import './Statistics.scss'
+import React from 'react';
+import DataGridAds from './DataGrid';
+import './Statistics.scss';
 import { useBot } from '../../Contexts/BotContext';
 
-const ContainerVariant = {
-  statOut: { x: "-100vw" },
-  statIn: {
-    x: 0,
-    transition: {
-      delayChildren: 0.5,
-    }
-  },
-  exit: {
-    x: "100vw",
-    opacity: 0,
-    transition: {
-      duration: 0.3
-    }
-  }
-}
-
-const variants = {
-  statOut: {
-    y: -100,
-    opacity: 0,
-  },
-  statIn: {
-    y: 0,
-    opacity: 1,
-  }
+const formatHMS = (value: string) => {
+    const sec = parseInt(value, 10) || 0;
+    let hours: any = Math.floor(sec / 3600);
+    let minutes: any = Math.floor((sec - (hours * 3600)) / 60);
+    let seconds: any = sec - (hours * 3600) - (minutes * 60);
+    if (hours < 10) hours = '0' + hours;
+    if (minutes < 10) minutes = '0' + minutes;
+    if (seconds < 10) seconds = '0' + seconds;
+    return `${hours}:${minutes}:${seconds}`;
 };
+
+const StatCard = ({ label, value, hint, mono = false, compact = false, accent = 'default' }: {
+    label: string;
+    value: React.ReactNode;
+    hint?: string;
+    mono?: boolean;
+    compact?: boolean;
+    accent?: 'default' | 'orange' | 'green';
+}) => (
+    <div className={`stat-card accent-${accent}`}>
+        <div className="stat-label">{label}</div>
+        <div className={`stat-value${mono ? ' mono' : ''}${compact ? ' compact' : ''}`} title={typeof value === 'string' ? value : undefined}>
+            {value || 'N/A'}
+        </div>
+        {hint && <div className="stat-hint">{hint}</div>}
+    </div>
+);
+
 export default function Statistics() {
-  const { statData } = useBot();
-  function convertHMS(value: string) {
-    const sec = parseInt(value, 10); // convert value to number if it's string
-    let hours: any = Math.floor(sec / 3600); // get hours
-    let minutes: any = Math.floor((sec - (hours * 3600)) / 60); // get minutes
-    let seconds: any = sec - (hours * 3600) - (minutes * 60); //  get seconds
-    // add 0 if value < 10; Example: 2 => 02
-    if (hours < 10) { hours = "0" + hours; }
-    if (minutes < 10) { minutes = "0" + minutes; }
-    if (seconds < 10) { seconds = "0" + seconds; }
-    return hours + ':' + minutes + ':' + seconds; // Return is HH : MM : SS
-  }
+    const { statData, condition } = useBot();
+    const round = parseInt(statData.roundNo, 10);
+    const total = parseInt(statData.totalRounds, 10);
+    const progress = Number.isFinite(round) && Number.isFinite(total) && total > 0
+        ? Math.min(100, Math.max(0, (round / total) * 100))
+        : 0;
+    const running = condition === 'RUNNING' || condition === 'STARTING';
+    const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-  return (
-    <motion.div
-      variants={ContainerVariant}
-      initial={"statOut"}
-      animate={"statIn"}
-      exit={"exit"}
-      className="statistics-container">
+    return (
+        <div className="statistics-container">
+            <div className="dashboard-header">
+                <div>
+                    <div className="dashboard-date">{today}</div>
+                    <h1 className="dashboard-title">Dashboard</h1>
+                    <p className="dashboard-subtitle">Monitor your campaign, target clicks and review evidence recordings.</p>
+                </div>
+                <div className={`condition-pill ${condition.toLowerCase()}`}>
+                    <span className={`status-dot${running ? ' running' : ''}`} />
+                    {condition}
+                </div>
+            </div>
 
-      <div className="bg-design"></div>
+            <div className="dashboard-stats-grid">
+                <StatCard label="Bot Running Time" value={formatHMS(statData.botRunningTimeInSeconds)} hint="Current session" accent="orange" />
+                <StatCard
+                    label="Round"
+                    value={statData.roundNo === 'N/A' ? 'N/A' : `${statData.roundNo}${statData.totalRounds !== 'N/A' ? ` / ${statData.totalRounds}` : ''}`}
+                    hint={total > 0 ? `${Math.round(progress)}% complete` : 'Not active'}
+                    accent={running ? 'green' : 'default'}
+                />
+                <StatCard label="Keyword" value={statData.keyword} hint="Current search query" />
+                <StatCard label="Proxy" value={(statData.proxy || 'N/A').replace(/^https?:\/\//, '')} hint="Active exit" mono compact />
+                <StatCard label="User Agent" value={statData.userAgent} hint="Browser identity" compact />
+                <StatCard label="Screen Resolution" value={statData.screenResolution} hint="Viewport" />
+            </div>
 
-      {/* <h1 className="main-screen-heading">Dashboard</h1> */}
+            {total > 0 && (
+                <div className="campaign-progress-card">
+                    <div className="campaign-progress-head">
+                        <span>Campaign progress</span>
+                        <strong>{Number.isFinite(round) ? round : 0} / {total} rounds</strong>
+                    </div>
+                    <div className="campaign-progress-track">
+                        <div className="campaign-progress-fill" style={{ width: `${progress}%` }} />
+                    </div>
+                </div>
+            )}
 
-      <motion.div
-        variants={variants}
-        className="main-statistics">
-
-        <div className="stats-row">
-          <div
-            className="main-stat">
-            <div className="stat-name">Bot Running Time</div>
-            <div className="stat-value">{convertHMS(statData.botRunningTimeInSeconds)}</div>
-          </div>
-
-          <div
-            className="main-stat ">
-            <div className="stat-name">Proxy</div>
-            <div className="stat-value small-font">{statData.proxy}</div>
-          </div>
-
-          <div
-            className="main-stat">
-            <div className="stat-name">Round No</div>
-            <div className="stat-value">{statData.roundNo}</div>
-          </div>
+            <div className="dashboard-table-section">
+                <DataGridAds />
+            </div>
         </div>
-
-
-        <div className="stats-row">
-          <div
-            className="main-stat">
-            <div className="stat-name">Keyword</div>
-            <div className="stat-value">{statData.keyword}</div>
-          </div>
-
-          <div
-            className="main-stat">
-            <div className="stat-name">User Agent</div>
-            <div className="stat-value small-font">{statData.userAgent}</div>
-          </div>
-
-          <div
-            className="main-stat">
-            <div className="stat-name">Screen Resolution</div>
-            <div className="stat-value">{statData.screenResolution}</div>
-          </div>
-        </div>
-
-      </motion.div>
-
-      <div className="stats-main-table-container">
-        <TableContainer className="stats-table-container">
-          <DataGridAds />
-        </TableContainer>
-      </div>
-
-    </motion.div>
-  )
+    );
 }
