@@ -268,13 +268,14 @@ class MainApp {
       try {
         console.log("Creating Log Window")
         const logWindow = new BrowserWindow({
-          width: 1000,
-          height: 700,
-          minWidth: 1000,
-          minHeight: 700,
-          title: "GAB Logs",
+          width: 1100,
+          height: 760,
+          minWidth: 900,
+          minHeight: 600,
+          title: "Google Ads Watch — Activity",
           frame: false,
-          transparent: true,
+          transparent: false,
+          backgroundColor: "#f7f7f5",
           webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -284,7 +285,7 @@ class MainApp {
         });
 
         logWindow.setMenu(null)
-        logWindow.setPosition(130, 155)
+        logWindow.center()
 
         if (app.isPackaged) {
           // 'build/index.html'

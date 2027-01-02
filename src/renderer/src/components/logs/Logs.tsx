@@ -1,19 +1,13 @@
-
 import { useState, useEffect, useRef } from 'react';
-import { Hook, Console, Unhook } from 'console-feed'
+import { Hook, Console, Unhook } from 'console-feed';
 import { Message } from 'console-feed/lib/definitions/Console';
-import { motion } from 'framer-motion';
-import MinimizeIcon from '@material-ui/icons/Minimize';
-import CheckBoxOutlineBlankIcon from '@material-ui/icons/CheckBoxOutlineBlank';
-import CancelIcon from '@material-ui/icons/Cancel';
-import { Button } from '@mui/material';
 
 import './Logs.scss';
+import BrandMark from '../brand/BrandMark';
 import { useBot } from '../Contexts/BotContext';
 import { useUi } from '../Contexts/UiContext';
 
 const LogsScreen = () => {
-
     const logContainerRef = useRef<Console>(null);
     const [isBottom, setIsBottom] = useState(true);
     const [maxLogs, setMaxLogs] = useState(30);
@@ -21,39 +15,29 @@ const LogsScreen = () => {
     const { sendUIDataToServer } = useUi();
 
     const [logs, setLogs] = useState<Array<Message>>([{
-        method: "log",
+        method: 'log',
         data: [`Version ${appVersion}, logs Module Loaded. Happy Clicking!`],
-    }])
+    }]);
 
-    function getNumberStringWithWidth(num: Number, width: number) {
-        const str = num.toString();
-        if (width > str.length) return "0".repeat(width - str.length) + str;
-        return str.substr(0, width);
-    }
+    const pad = (num: number, width: number) => String(num).padStart(width, '0');
 
-    function getTimestamp() {
+    const getTimestamp = () => {
         const date = new Date();
-        const h = getNumberStringWithWidth(date.getHours(), 2);
-        const min = getNumberStringWithWidth(date.getMinutes(), 2);
-        const sec = getNumberStringWithWidth(date.getSeconds(), 2);
-        // const ms = getNumberStringWithWidth(date.getMilliseconds(), 3);
-        return `[${h}:${min}:${sec}]`
-    }
+        return `[${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}]`;
+    };
 
-    function convertHMS(value: string) {
-        const sec = parseInt(value, 10); // convert value to number if it's string
-        let hours: any = Math.floor(sec / 3600); // get hours
-        let minutes: any = Math.floor((sec - (hours * 3600)) / 60); // get minutes
-        let seconds: any = sec - (hours * 3600) - (minutes * 60); //  get seconds
-        // add 0 if value < 10; Example: 2 => 02
-        if (hours < 10) { hours = "0" + hours; }
-        if (minutes < 10) { minutes = "0" + minutes; }
-        if (seconds < 10) { seconds = "0" + seconds; }
-        return hours + ':' + minutes + ':' + seconds; // Return is HH : MM : SS
-    }
+    const convertHMS = (value: string) => {
+        const sec = parseInt(value, 10) || 0;
+        let hours: any = Math.floor(sec / 3600);
+        let minutes: any = Math.floor((sec - (hours * 3600)) / 60);
+        let seconds: any = sec - (hours * 3600) - (minutes * 60);
+        if (hours < 10) hours = '0' + hours;
+        if (minutes < 10) minutes = '0' + minutes;
+        if (seconds < 10) seconds = '0' + seconds;
+        return `${hours}:${minutes}:${seconds}`;
+    };
 
     useEffect(() => {
-
         const logsBox = document.querySelector("[data-method='log'");
 
         Hook(
@@ -65,175 +49,133 @@ const LogsScreen = () => {
                         return [...currLogs.slice(1), log];
                     }
                     return [...currLogs, log];
-                })
+                });
                 if (logsBox) {
                     if (logsBox.parentElement) {
                         const { parentElement } = logsBox;
                         if (isBottom === true) {
                             parentElement.scrollTop = parentElement.scrollHeight;
-                            //console.log("Bottom Scrolling")
                         }
                     }
                 }
-                //alert(isBottom)
             },
             false
-        )
+        );
         return () => {
-            Unhook(window.console as any)
-        }
+            Unhook(window.console as any);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isBottom, maxLogs]);
 
     useEffect(() => {
-
         const logsBox = document.querySelector("[data-method='log'");
-
         if (logsBox) {
             if (logsBox.parentElement) {
                 const { parentElement } = logsBox;
-                parentElement.classList.add("logs-box");
+                parentElement.classList.add('logs-box');
                 parentElement.onscroll = () => {
-                    if (parentElement.scrollTop + parentElement.offsetHeight === parentElement.scrollHeight) {
+                    if (parentElement.scrollTop + parentElement.offsetHeight >= parentElement.scrollHeight - 4) {
                         setIsBottom(true);
-                        // console.log("Reached Bottom")
                     } else {
-                        // alert("isBottom: "+ isBottom)
                         setIsBottom(false);
                     }
-                }
-
+                };
             }
-        } else console.warn("Logs box not found.");
-
-        // const interval = setInterval(() => {
-        //     //random string
-        //     //random num between 0 and 4
-        //     const randomNum = Math.floor(Math.random() * 5);
-        //     const randomString = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
-
-        //     if (randomNum === 0)
-        //         window.console.log(randomString);
-        //     else if (randomNum === 1)
-        //         window.console.info(randomString);
-        //     else if (randomNum === 2)
-        //         window.console.warn(randomString);
-        //     else if (randomNum === 3)
-        //         window.console.error(randomString);
-        //     else if (randomNum === 4)
-        //         window.console.debug(randomString);
-
-        // }, 2000);
-
-        return () => {
-            //  clearInterval(interval)
         }
-    }, [])
+    }, []);
 
     useEffect(() => {
-        if (maxLogs > 500) {
-            setMaxLogs(500);
-        }
-        if (maxLogs < 10) {
-            setMaxLogs(10);
-        }
-    }, [maxLogs])
+        if (maxLogs > 500) setMaxLogs(500);
+        if (maxLogs < 10) setMaxLogs(10);
+    }, [maxLogs]);
 
-    const bytesToMB = (bytes: number) => {
-        return (bytes / 1024 / 1024).toFixed(2);
-    }
+    const bytesToMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(2);
 
-    return <div className="logs-module">
+    const closeWindow = () => sendUIDataToServer({ window: 'LOG_WINDOW', action: 'CLOSE' });
+    const minimizeWindow = () => sendUIDataToServer({ window: 'LOG_WINDOW', action: 'MINIMIZE' });
+    const maximizeWindow = () => sendUIDataToServer({ window: 'LOG_WINDOW', action: 'MAXIMIZE' });
 
-        <div className="Titlebar">
+    return (
+        <div className="logs-module">
+            <header className="logs-topbar">
+                <div className="logs-brand">
+                    <span className="logs-brand-mark"><BrandMark size={20} /></span>
+                    <span className="logs-brand-name">scrapewithbots</span>
+                    <span className="logs-brand-divider" />
+                    <span className="logs-brand-product">Activity</span>
+                </div>
 
-            <div className="waiting-time">
-                Waiting Time: <span>{waitingTime}</span>
+                <div className="logs-pills">
+                    <span className={`logs-pill ${condition.toLowerCase()}`}>
+                        <span className={`status-dot${condition === 'RUNNING' ? ' running' : ''}`} />
+                        {condition}
+                    </span>
+                    <span className="logs-pill">Waiting <strong>{waitingTime}</strong></span>
+                    <span className="logs-pill">Campaign <strong>{statData.campaignId}</strong></span>
+                </div>
+
+                <div className="logs-window-actions">
+                    <button type="button" className="titlebar-btn" onClick={minimizeWindow} aria-label="Minimize">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 7h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+                    </button>
+                    <button type="button" className="titlebar-btn" onClick={maximizeWindow} aria-label="Maximize">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2.5" y="2.5" width="9" height="9" rx="1.6" stroke="currentColor" strokeWidth="1.4" /></svg>
+                    </button>
+                    <button type="button" className="titlebar-btn titlebar-btn-danger" onClick={closeWindow} aria-label="Close">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div className="logs-body">
+                <div className="logs-terminal">
+                    <div className="logs-terminal-head">
+                        <span>{isBottom ? 'Live logs' : 'Logs paused — scroll to bottom to resume'}</span>
+                        <span className="logs-terminal-dot" />
+                    </div>
+                    <div className="logs-console-wrap">
+                        <Console
+                            logs={logs as any}
+                            variant="dark"
+                            styles={{ overflowY: 'auto', height: '100%', background: '#0b1220', fontSize: '12px' }}
+                            ref={logContainerRef}
+                        />
+                    </div>
+                </div>
             </div>
 
-            <div className="waiting-time">
-                Status: <span>{condition}</span>
-            </div>
-
-            <div className="waiting-time">
-                Campaign ID: <span>{statData.campaignId}</span>
-            </div>
-
-            <div className="title">
-                {isBottom ? "Logs (Live)" : "Logs (Old)"}
-            </div>
-
-            <div className="title-actions">
-
-                <motion.div
-                    onClick={() => sendUIDataToServer({ window: "LOG_WINDOW", action: "MINIMIZE" })}
-                    whileHover={{ rotate: "360deg" }}
-                    transition={{ duration: 0.5 }}
-                    className="title-action">
-                    <MinimizeIcon />
-                </motion.div>
-
-                <motion.div
-                    onClick={() => sendUIDataToServer({ window: "LOG_WINDOW", action: "MAXIMIZE" })}
-                    whileHover={{ rotate: "360deg" }}
-                    transition={{ duration: 0.5 }}
-                    className="title-action">
-                    <CheckBoxOutlineBlankIcon />
-                </motion.div>
-
-                <motion.div
-                    onClick={() => sendUIDataToServer({ window: "LOG_WINDOW", action: "CLOSE" })}
-                    whileHover={{ rotate: "360deg", color: "#FF0000" }}
-                    transition={{ duration: 0.5 }}
-                    className="title-action">
-                    <CancelIcon />
-                </motion.div>
-
-            </div>
-
+            <footer className="logs-footer">
+                <div className="logs-stat">
+                    <label>App Version</label>
+                    <span>{appVersion || 'N/A'}</span>
+                </div>
+                <div className="logs-stat">
+                    <label>Disk Space Left</label>
+                    <span>{diskSpace.diskPath} {diskSpace.free ? bytesToMB(diskSpace.free) + ' MB' : 'Calculating...'}</span>
+                </div>
+                <div className="logs-stat">
+                    <label>Running Time</label>
+                    <span>{convertHMS(statData.botRunningTimeInSeconds)}</span>
+                </div>
+                <div className="logs-stat">
+                    <label>Rounds Processed</label>
+                    <span>{statData.roundNo === 'N/A' ? 'Not Active' : `${statData.roundNo}/${statData.totalRounds}`}</span>
+                </div>
+                <div className="logs-stat logs-max">
+                    <label>Max Logs</label>
+                    <input type="number" value={maxLogs} max={500} min={10} onChange={(e) => setMaxLogs(parseInt(e.target.value) || 10)} />
+                </div>
+                <button
+                    type="button"
+                    className="logs-clear-btn"
+                    onClick={() => setLogs([{ method: 'warn', data: ['Logs Cleared'] }])}
+                    disabled={logs.length === 1}
+                >
+                    Clear logs
+                </button>
+            </footer>
         </div>
-
-        <Console logs={logs as any} variant="dark" styles={{
-            overflowY: "scroll",
-        }} ref={logContainerRef} />
-
-        <div className="footer">
-            <div className="app-version">
-                <label>App Version</label> <span className="highlight">{appVersion ? appVersion : "N/A"}</span>
-            </div>
-            <div className="disk-space">
-                <label>Disk Space Left</label> <span className="highlight">{diskSpace.diskPath} {diskSpace.free ? bytesToMB(diskSpace.free) + " MB" : "Calculating..."} </span>
-            </div>
-            <div className="running-time">
-                <label>Running Time</label> <span className="highlight">{convertHMS(statData.botRunningTimeInSeconds)}</span>
-            </div>
-            <div className="rounds-processed">
-                <label>Rounds Processed</label> <span className="highlight">
-                    {statData.roundNo === "N/A" ? "Not Active" : (`${statData.roundNo}/${statData.totalRounds}`)}</span>
-            </div>
-            <div className="max-logs">
-                <label>Max Logs</label>
-                <span className="highlight">
-                    <input type="number" value={maxLogs} max="500" min="10" onChange={(e) => setMaxLogs(parseInt(e.target.value))} />
-                </span>
-            </div>
-            <div className="clear-logs">
-                <Button color="error" variant="contained" onClick={
-                    () => setLogs([
-                        {
-                            method: "warn",
-                            data: ["Logs Cleared"],
-                        }
-                    ])}
-                    disabled={
-                        logs.length === 1
-                    }>
-                    Clear Logs
-                </Button>
-            </div>
-        </div>
-
-    </div>
-}
+    );
+};
 
 export default LogsScreen;
